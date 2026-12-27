@@ -82,7 +82,7 @@ function wertMarke(id, [von, bis], gesucht) {
   return h('span', { class: `marke${gesucht ? ' gut' : ''}`, title: T('So viel hat es normalerweise, mit Qualität und Runen. Einzelne verderbte Stücke können mehr haben.') }, KURZ[id], ' ', z(von) === z(bis) ? z(bis) : !von ? T`bis ${z(bis)}` : T`${z(von)} bis ${z(bis)}`);
 }
 
-export function uniqueKarte(i, { lage, link, marken = [], werte = [], knapp = false, trifft = () => false, plane = lage.planeUnique }) {
+export function uniqueKarte(i, { lage, link, marken = [], achtung = [], werte = [], knapp = false, trifft = () => false, plane = lage.planeUnique }) {
   const [haupt, neben] = namen(i, lage.sprache);
   const basis = lage.sprache === 'de' ? i.basisDe ?? i.basis : i.basis;
   const mods = [...i.mods.implizit.map((m) => ({ ...m, implizit: true })), ...i.mods.explizit];
@@ -93,7 +93,7 @@ export function uniqueKarte(i, { lage, link, marken = [], werte = [], knapp = fa
       h('div', {}, h('h3', {}, haupt), neben ? h('div', { class: 'leise klein' }, neben) : null, h('div', { class: 'klein' }, [basis, zusatzText(i)].filter(Boolean).join(' · '))),
       lage.stern(i)),
     h('div', { class: 'marken' }, h('span', { class: 'marke' }, i.stufe ? T`ab Level ${i.stufe}` : T('Level nicht angegeben')),
-      [...new Set(['dps', ...werte])].map((id) => { const s = spanneVon(i, id); return s && KURZ[id] ? wertMarke(id, s, werte.includes(id) && !knapp) : null; }), marken.map((t) => h('span', { class: 'marke gut' }, t))),
+      [...new Set(['dps', ...werte])].map((id) => { const s = spanneVon(i, id); return s && KURZ[id] ? wertMarke(id, s, werte.includes(id) && !knapp) : null; }), achtung.map((t) => h('span', { class: 'marke achtung' }, t)), marken.map((t) => h('span', { class: 'marke gut' }, t))),
     h('ul', { class: 'mods' }, mods.slice(0, sichtbar).map(punkt)),
     mods.length > sichtbar ? h('details', {}, h('summary', {}, T`${mods.length - sichtbar} weitere Eigenschaften`), h('ul', { class: 'mods' }, mods.slice(sichtbar).map(punkt))) : null,
     h('div', { class: 'kartenfuss' },

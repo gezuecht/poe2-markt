@@ -35,26 +35,30 @@ export function bewerte(item, tags) {
 }
 
 const RUESTUNG = ['Helmet', 'Body Armour', 'Gloves', 'Boots'];
-export const tragbar = (item, klasse) => (item.attribute ?? []).every((a) => klasse.attribute.includes(a));
+/** Attribute, die ein Gegenstand braucht und die Klasse von sich aus kaum hat. */
+export const fremdeAttribute = (item, klasse) => (item.attribute ?? []).filter((a) => !klasse.attribute.includes(a));
+export const tragbar = (item, klasse) => !fremdeAttribute(item, klasse).length;
 
 /**
  * Uniques für eine Klasse, gruppiert. Mit Schlagwörtern nur solche, deren Eigenschaften dazu passen, die besten zuerst;
  * ohne Schlagwörter zuerst die mit der höchsten Levelanforderung. Jeder Name erscheint nur einmal.
+ * Mit "alleRuestung" bleibt keine Rüstung weg: "fremd" nennt die Attribute, die der Klasse dafür fehlen; ganz fremde stehen hinten.
  * Mit mehreren Fertigkeiten (Liste ihrer Schlagwörter) steht vorn, was zu den meisten davon passt; "passtZu" nennt ihre Nummern.
  */
-export function uniquesFuerKlasse(uniques, klasse, level, tags = [], jeFertigkeit = []) {
+export function uniquesFuerKlasse(uniques, klasse, level, tags = [], jeFertigkeit = [], { alleRuestung = false } = {}) {
   const waffen = klasse.waffen.flatMap(klassenZu);
   const zubehoer = klasse.zubehoer.flatMap(klassenZu);
   const gruppen = [
     [T('Waffen'), (i) => waffen.includes(i.klasse)],
-    [T('Rüstung'), (i) => (RUESTUNG.includes(i.klasse) || zubehoer.includes(i.klasse)) && tragbar(i, klasse)],
+    [T('Rüstung'), (i) => (RUESTUNG.includes(i.klasse) || zubehoer.includes(i.klasse)) && (alleRuestung || tragbar(i, klasse)), alleRuestung],
     [T('Schmuck'), (i) => ['Ring', 'Amulet', 'Belt'].includes(i.klasse)],
     [T('Juwelen'), (i) => i.klasse === 'Jewel'],
   ];
   const erlaubt = uniques.filter((i) => !i.verderbt && (!level || i.stufe <= level));
-  return gruppen.map(([name, passt]) => {
-    const l = erlaubt.filter(passt).map((i) => { const w = bewerte(i, tags); return { item: i, ...w, passtZu: jeFertigkeit.flatMap((t, nr) => (t.some((x) => w.gruende.includes(x)) ? [nr] : [])) }; }).filter((x) => !tags.length || x.punkte > 0)
-      .sort((a, b) => b.passtZu.length - a.passtZu.length || b.punkte - a.punkte || b.item.stufe - a.item.stufe || a.item.preis - b.item.preis);
+  const ganzFremd = (x) => x.fremd.length > 0 && x.fremd.length === x.item.attribute.length;
+  return gruppen.map(([name, passt, alle]) => {
+    const l = erlaubt.filter(passt).map((i) => { const w = bewerte(i, tags); return { item: i, ...w, fremd: fremdeAttribute(i, klasse), passtZu: jeFertigkeit.flatMap((t, nr) => (t.some((x) => w.gruende.includes(x)) ? [nr] : [])) }; }).filter((x) => alle || !tags.length || x.punkte > 0)
+      .sort((a, b) => b.passtZu.length - a.passtZu.length || b.punkte - a.punkte || ganzFremd(a) - ganzFremd(b) || b.item.stufe - a.item.stufe || a.fremd.length - b.fremd.length || a.item.preis - b.item.preis);
     const gesehen = new Set();
     return { name, treffer: l.filter((x) => !gesehen.has(x.item.name) && gesehen.add(x.item.name)) };
   }).filter((g) => g.treffer.length);

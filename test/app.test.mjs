@@ -475,6 +475,11 @@ test('Passende Uniques: Klasse, Level, Schlagwörter', () => {
   assert.deepEqual(bewerte(u('P', 'Ring', 1, 'Damage Penetrates 10% Fire Resistance'), ['fire', 'cold']).gruende, ['fire']);
   // Mehrere Fertigkeiten: vorn steht, was zu den meisten passt, auch wenn ein anderes Item in einer mehr Punkte hat.
   const zwei = [u('Beide', 'Ring', 1, '10% increased Fire and Cold Damage'), u('Eine', 'Ring', 9, '10% increased Fire Damage')];
+  // Mit "alleRuestung" fehlt nichts mehr: "Wanst der Bestie" braucht Geschick und passt zu keinem Schlagwort, steht aber mit Hinweis da.
+  const r = (name, attribute, stufe) => ({ name, klasse: 'Body Armour', attribute, stufe, preis: 1, verderbt: false, mods: { implizit: [], explizit: [] } });
+  const ruestung = [r('Fremd', ['dex'], 35), r('Eigen', ['str'], 33), r('Wanst', ['str', 'dex'], 33), r('Zu hoch', ['str'], 60)];
+  assert.deepEqual(uniquesFuerKlasse(ruestung, druide, 35, ['fire'], [['fire']], { alleRuestung: true })[0].treffer.map((x) => [x.item.name, x.fremd]), [['Eigen', []], ['Wanst', ['dex']], ['Fremd', ['dex']]]);
+  assert.deepEqual(uniquesFuerKlasse(ruestung, druide, 35)[0].treffer.map((x) => x.item.name), ['Eigen']);
   assert.deepEqual(uniquesFuerKlasse(zwei, druide, 25, ['fire', 'cold'], [['fire'], ['cold'], ['fire']])[0].treffer.map((x) => [x.item.name, x.passtZu]), [['Beide', [0, 1, 2]], ['Eine', [0, 2]]]);
 });
 

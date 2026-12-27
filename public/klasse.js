@@ -217,9 +217,14 @@ function ausruestungsteil(kl, level) {
   const benutzt = k.passend ? meine() : [];
   const jeFertigkeit = benutzt.map((f) => f.tags.filter((t) => !NEBENSACHE.includes(t)));
   const tags = [...new Set(jeFertigkeit.flat())];
-  const gruppen = uniquesFuerKlasse(lage.uniques, kl, level, tags, jeFertigkeit);
+  const gruppen = uniquesFuerKlasse(lage.uniques, kl, level, tags, jeFertigkeit, { alleRuestung: true });
   const auswahl = meine().length ? h('div', { class: 'feld' }, h('span', {}, T('Passend zu')), h('div', { class: 'reiter' }, knopf(T('Meinem Build'), k.passend, () => { Object.assign(k, { passend: true, mehr: {} }); zeichneNeu(); }), knopf(T('Alles für die Klasse'), !k.passend, () => { Object.assign(k, { passend: false, mehr: {} }); zeichneNeu(); }))) : null;
-  const marken = (x) => (benutzt.length ? [benutzt.length > 1 ? T`passt zu ${x.passtZu.length} von ${benutzt.length}: ${x.passtZu.slice(0, 3).map((nr) => namen(benutzt[nr], lage.sprache)[0]).join(', ')}${x.passtZu.length > 3 ? ' …' : ''}` : null, ...x.gruende.map(tagName)].filter(Boolean) : []);
+  const marken = (x) => (benutzt.length ? [benutzt.length > 1 && x.passtZu.length ? T`passt zu ${x.passtZu.length} von ${benutzt.length}: ${x.passtZu.slice(0, 3).map((nr) => namen(benutzt[nr], lage.sprache)[0]).join(', ')}${x.passtZu.length > 3 ? ' …' : ''}` : null, ...x.gruende.map(tagName)].filter(Boolean) : []);
+  /** „braucht 31 Geschick“; ohne Zahl, wenn eine Eigenschaft die Anforderung ändert. */
+  const achtung = (x) => {
+    const bedarf = [...x.item.mods.implizit, ...x.item.mods.explizit].some((m) => /attribute requirements/i.test(m.text)) ? null : wissen?.basen.find((b) => b.name === x.item.basis)?.bedarf;
+    return x.fremd.map((a) => (bedarf?.[a] ? T`braucht ${bedarf[a]} ${ATTRIBUT[a]}` : T`braucht ${ATTRIBUT[a]}`));
+  };
   const link = (i) => suchlink(lage.liga, { ...leereMaske(), seltenheit: 'unique', gegenstand: { name: i.name, typ: i.basis, text: i.name }, werte: level ? { bedarf: { min: null, max: level } } : {} });
   const selten = [...kl.waffen.map((w) => [w, ART_NAME[w]]), ['armour.chest', T('Körperrüstung')], ['armour.helmet', T('Helm')], ['armour.gloves', T('Handschuhe')], ['armour.boots', T('Stiefel')], ['accessory.ring', 'Ring'], ['accessory.amulet', T('Amulett')], ['accessory.belt', T('Gürtel')]];
   const wahl = h('div', { class: 'reiter', role: 'group', 'aria-label': T('Seltenheit') }, knopf('Uniques', k.ausr === 'uniques', () => { k.ausr = 'uniques'; zeichneNeu(); }), knopf(T('Seltene Ausrüstung und Grundgegenstände'), k.ausr === 'selten', () => { k.ausr = 'selten'; zeichneNeu(); }));
@@ -235,10 +240,11 @@ function ausruestungsteil(kl, level) {
   return [
     wahl, h('div', { class: 'auswahlzeile' }, auswahl, gruppen.length > 1 ? h('div', { class: 'feld' }, h('span', {}, T('Zeigen')), h('div', { class: 'reiter' }, knopf(T('Alles'), !k.gruppe, () => { Object.assign(k, { gruppe: null, teil: null }); zeichneNeu(); }), gruppen.map((g) => knopf(g.name, k.gruppe === g.name, () => { Object.assign(k, { gruppe: g.name, teil: null }); zeichneNeu(); }, h('span', { class: 'anzahl' }, g.treffer.length))))) : null), teile,
     h('p', { class: 'leise' }, benutzt.length ? T('Ganz vorn steht, was zu den meisten deiner Skills passen könnte. Verglichen werden nur die Schlagwörter, der Schaden wird nicht berechnet.') : T`Uniques, die du als ${namen(kl, lage.sprache)[0]}${level ? T` mit Level ${level}` : ''} tragen kannst.`),
+    gruppen.some((g) => g.treffer.some((x) => x.fremd.length)) ? h('p', { class: 'leise klein' }, T('Bei Rüstung mit gelbem Hinweis fehlt deiner Klasse ein Attribut. Tragen kannst du sie, wenn du es über Ringe, Amulett oder den Fertigkeitsbaum bekommst.')) : null,
     ...(gruppen.length ? (gewaehlt ? [k.teil ? { name: teilname(k.teil), treffer: gewaehlt.treffer.filter((x) => x.item.klasse === k.teil) } : gewaehlt] : gruppen).flatMap((g) => {
       const n = k.mehr[g.name] ?? (k.gruppe ? 24 : 4);
       return [h('h3', { class: 'gruppentitel' }, g.name, h('span', { class: 'leise' }, ` ${g.treffer.length}`)),
-        h('div', { class: 'karten' }, g.treffer.slice(0, n).map((x) => uniqueKarte(x.item, { lage, link: link(x.item), marken: marken(x), trifft: (m) => bewerte({ mods: { implizit: [], explizit: [m] } }, tags).punkte > 0 }))),
+        h('div', { class: 'karten' }, g.treffer.slice(0, n).map((x) => uniqueKarte(x.item, { lage, link: link(x.item), marken: marken(x), achtung: achtung(x), trifft: (m) => bewerte({ mods: { implizit: [], explizit: [m] } }, tags).punkte > 0 }))),
         g.treffer.length > n ? h('button', { type: 'button', class: 'mehr', onclick: () => { k.mehr[g.name] = n + 12; zeichneNeu(); } }, T`Mehr ${g.name} zeigen (${g.treffer.length - n})`) : null];
     }) : [h('p', { class: 'leer' }, T('Dazu gibt es für dein Level keine passenden Uniques. Versuch es mit seltener Ausrüstung.'))]),
   ].filter(Boolean);

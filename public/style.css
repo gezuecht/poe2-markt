@@ -67,7 +67,7 @@ summary { cursor: pointer; color: var(--leise); font-size: 13px; } summary:hover
 .selten-magic { color: var(--magisch); } .selten-rare { color: var(--selten); } .selten-unique { color: var(--unique); } .selten-normal { color: var(--normal); }
 .marken { display: flex; flex-wrap: wrap; gap: 5px; }
 .marke { font-size: 12px; line-height: 1.4; padding: 1px 8px; border-radius: 20px; background: var(--hebung2); color: #cfc6b6; }
-.marke.gut { background: #203323; color: #9fe0b2; }
+.marke.gut { background: #203323; color: #9fe0b2; } .marke.achtung { background: #3a2f14; color: #f0c96a; }
 .tag-fire { background: #43211a; color: #ffb09a; } .tag-cold { background: #1b3040; color: #a5d8f7; } .tag-lightning { background: #3b3516; color: #f5e27a; } .tag-chaos { background: #37203a; color: #e8a9ee; } .tag-physical { background: #35302a; color: #e2d6c4; }
 
 /* Suche */
