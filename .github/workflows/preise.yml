@@ -1,5 +1,5 @@
-# Nur für ein öffentliches Projekt: holt stündlich die Preise und stellt sie über GitHub Pages bereit.
-# Läuft erst, wenn diese Datei in .github/workflows/ liegt. Einmalig nötig: Settings > Pages > Source: "GitHub Actions".
+# Holt stündlich die Preise und stellt sie über GitHub Pages bereit. Fällt das aus, holen die Apps sie selbst.
+# Einmalig nötig: Settings > Pages > Source: "GitHub Actions".
 name: Preise
 on:
   schedule:

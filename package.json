@@ -1,10 +1,10 @@
 {
   "name": "poe2-markt",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "private": true,
   "type": "module",
   "description": "Lokale Markt-App für Path of Exile 2",
-  "homepage": "",
+  "homepage": "https://github.com/gezuecht/poe2-markt",
   "license": "MIT",
   "engines": {
     "node": ">=22"

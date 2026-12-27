@@ -1,5 +1,5 @@
-// Holt die Preise aller Ligen einmal von poe.ninja und legt sie als Dateien ab. Nur für eine öffentliche
-// Fassung, siehe docs/TECHNIK.md: Dann soll nicht jede App einzeln bei poe.ninja anfragen (https://poe.ninja/docs/api).
+// Holt die Preise aller Ligen einmal von poe.ninja und legt sie als Dateien ab. Läuft stündlich auf GitHub
+// (.github/workflows/preise.yml), damit nicht jede App einzeln bei poe.ninja anfragt: https://poe.ninja/docs/api
 // Aufruf: node werkzeug/preise.mjs <Zielordner> <Ordner für den Zwischenspeicher>
 import path from 'node:path';
 import { KATEGORIEN, NINJA, adresse, dateiname } from '../lib/katalog.mjs';
@@ -12,7 +12,7 @@ const schreibe = (name, daten) => schreibeAtomar(path.join(ziel, `${name}.json`)
 
 const ligen = await hole(`${NINJA}/leagues`, 'ligen');
 if (!ligen.daten?.length) throw new Error(`Ligen nicht abrufbar: ${ligen.fehler}`);
-await schreibe('ligen', ligen.daten);
+await schreibe('ligen', { geholt: ligen.geholt, daten: ligen.daten });
 for (const { id: liga } of ligen.daten) {
   const teile = await mitGrenze(KATEGORIEN, 2, (k) => hole(adresse(liga, k), `${liga}_${k.id}`));
   // Lieber abbrechen als leere Preise verteilen: Die Seite behält dann ihren letzten Stand.

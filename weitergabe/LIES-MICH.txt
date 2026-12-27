@@ -10,7 +10,7 @@ Mit dem Installer (empfohlen)
    Sagt Windows stattdessen, die "Intelligente App-Steuerung" habe die App blockiert, gibt es diesen Knopf nicht. Dann
    läuft die App auf diesem PC nicht, bis sie signiert ist.
 3. Danach liegt "PoE2-Markt" auf dem Desktop. Beim ersten Start lädt die App Spieldaten, das kann kurz dauern.
-Neue Version: einfach den neuen Installer starten, deine Daten bleiben erhalten.
+Neue Version: Die App sagt Bescheid, wenn es eine gibt. Neuen Installer starten, deine Daten bleiben erhalten.
 Entfernen: Windows-Einstellungen, Apps, PoE2-Markt.
 
 Ohne Installer (ZIP)
@@ -39,7 +39,7 @@ With the installer (recommended)
    If Windows says that "Smart App Control" blocked the app, there is no such button. The app will then not run on this
    PC until it is signed.
 3. "PoE2-Markt" is now on your desktop. The first start loads game data and can take a moment.
-New version: just run the new installer, your data is kept.
+New version: the app tells you when there is one. Run the new installer, your data is kept.
 Remove: Windows Settings, Apps, PoE2-Markt.
 
 Without the installer (ZIP)

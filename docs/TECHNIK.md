@@ -42,7 +42,7 @@ Ersatzweise startet `start.bat` die App im Browser unter http://localhost:8820 (
 
 | Quelle | Wofür | Auffrischung |
 |---|---|---|
-| poe.ninja (`/docs/api`), siehe „Privat oder öffentlich“ | Preise, Uniques mit Level und Eigenschaften | alle 20 Minuten geprüft, dort etwa stündlich neu |
+| poe.ninja (`/docs/api`), siehe „Preise und Versionshinweis“ | Preise, Uniques mit Level und Eigenschaften | alle 20 Minuten geprüft, dort etwa stündlich neu |
 | GGG Currency Exchange (`/developer/docs/reference`) | Kurse für den Tauschrechner | jede abgeschlossene Stunde einmal |
 | RePoE | deutsche Namen und Texte, Eigenschaften, Klassen, Fertigkeiten, Runen, Begriffe, Grundgegenstände und Bilder | wöchentlich |
 
@@ -60,19 +60,17 @@ Vorlage von Exiled Exchange 2 (MIT-Lizenz) umgesetzt.
 
 Der Dateiname muss gleich bleiben, daran hängt der Download-Link der Projektseite.
 
-## Privat oder öffentlich
+## Preise und Versionshinweis
 
-`homepage` in `package.json` entscheidet, woher die Preise kommen (`lib/projekt.mjs`):
+`homepage` in `package.json` ist die Adresse der Projektseite, daraus leitet `lib/projekt.mjs` alles Weitere ab:
 
-- **leer (privat, so ist es jetzt):** Die App fragt poe.ninja direkt, 24 Anfragen je Liga. Nach neuen Versionen sucht sie nicht.
-- **`https://github.com/<konto>/<projekt>` (öffentlich):** poe.ninja möchte, dass verbreitete Programme die Preise nicht von jedem PC
-  einzeln abrufen. Die Apps laden dann eine Datei je Liga von `https://<konto>.github.io/<projekt>/preise`. Ist der Stand älter als
-  6 Stunden, sagt die App das dazu. Außerdem fragt sie bei `/releases/latest`, ob es eine höhere Versionsnummer gibt.
+- **Preise:** poe.ninja möchte, dass verbreitete Programme sie nicht von jedem PC einzeln abrufen. Deshalb holt `werkzeug/preise.mjs` sie
+  stündlich auf GitHub (`.github/workflows/preise.yml`), und die Apps laden eine Datei je Liga von `https://<konto>.github.io/<projekt>/preise`.
+  Fehlt der Sammelstand oder ist er älter als 6 Stunden, fragt die App poe.ninja selbst, 24 Anfragen je Liga.
+- **Neue Version:** Die App fragt höchstens alle 6 Stunden `/releases/latest`, ob es eine höhere Versionsnummer gibt.
 
-Zum öffentlichen Projekt gehört deshalb: `homepage` eintragen, `werkzeug/preise.yml` nach `.github/workflows/` legen (holt die Preise
-stündlich mit `werkzeug/preise.mjs`), einmalig Settings → Pages → Source „GitHub Actions“, in der `README.md` Preisquelle und
-Versionshinweis anpassen, Installer neu bauen. GitHub schaltet Zeitpläne ab, wenn im Projekt 60 Tage nichts passiert. Im privaten
-Projekt bleibt die Datei liegen, wo sie ist: Dort läuft nichts von selbst.
+Ist `homepage` leer, holt die App die Preise immer direkt und sucht nicht nach neuen Versionen. GitHub schaltet den stündlichen Ablauf ab, wenn
+im Projekt 60 Tage nichts passiert; unter Actions lässt er sich wieder einschalten.
 
 ## Aufbau
 

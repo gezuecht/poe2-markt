@@ -7,8 +7,8 @@ Deutsch und Englisch, mit Maus oder Gamepad. **[English below](#english)**
 
 Windows 10 oder 11 (64 Bit), ohne Administratorrechte.
 
-**Neue Version holen:** oben auf den Link klicken, die App schließen und den Installer starten. Merkliste, Charaktere und
-Anmeldung bleiben erhalten. Welche Version du hast, steht unten in der App. Was neu ist, steht bei den [Versionen](../../releases).
+**Neue Version:** Die App sagt Bescheid, wenn es eine gibt. Herunterladen, die App schließen und den Installer starten.
+Merkliste, Charaktere und Anmeldung bleiben erhalten. Welche Version du hast, steht unten in der App. Was neu ist, steht bei den [Versionen](../../releases).
 
 ![Suche](docs/bilder/de-suche.png)
 
@@ -32,7 +32,7 @@ ganz, dann läuft die App auf diesem PC nicht.
 - Sie läuft getrennt vom Spiel, schickt nichts an das Spiel und ändert keine Spieldateien. Der Lootfilter wird nur auf deinen Klick in deinen Dokumente-Ordner von Path of Exile 2 geschrieben.
 - Die Handelsseite wird nur angezeigt. Die App liest dort nichts aus und klickt nichts an. Du meldest dich dort selbst an; die Anmeldung speichert der Browser-Baustein auf deinem PC im Ordner `daten`. Gib diesen Ordner nie weiter.
 - Kein Konto, keine Nachverfolgung, keine Werbung. Merkliste, Suchen und Charaktere bleiben auf deinem PC.
-- Sie lädt Preise und Bilder von poe.ninja, Börsenhistorie und Bilder von Grinding Gear Games und Spieldaten von RePoE.
+- Sie lädt die Preise von dieser Projektseite (stündlich von poe.ninja geholt, bei einer Störung direkt von dort), Bilder von poe.ninja, Börsenhistorie und Bilder von Grinding Gear Games und Spieldaten von RePoE. Außerdem fragt sie GitHub, ob es eine neue Version gibt.
 
 ---
 
@@ -45,7 +45,7 @@ English and German, with mouse or gamepad.
 
 Windows 10 or 11 (64-bit), no administrator rights needed. The app starts in German, click "EN" at the top right for English.
 
-**Updating:** click the link above, close the app and run the installer. Your watchlist, characters and sign-in are kept.
+**Updating:** the app tells you when there is a new version. Download it, close the app and run the installer. Your watchlist, characters and sign-in are kept.
 
 ![Search](docs/bilder/en-suche.png)
 
@@ -68,7 +68,7 @@ info", then "Run anyway". "Smart App Control" blocks unsigned programs completel
 - It runs separately from the game. It sends nothing to the game and changes no game files. The loot filter is only written to your Path of Exile 2 documents folder when you click the button.
 - The trade site is only displayed. The app reads nothing there and clicks nothing. You sign in to the site yourself; that sign-in is stored by the browser component on your PC, in the `daten` folder. Never share that folder.
 - No account, no tracking, no ads. Watchlist, searches and characters stay on your PC.
-- It downloads prices and images from poe.ninja, exchange history and images from Grinding Gear Games and game data from RePoE.
+- It downloads prices from this project page (fetched hourly from poe.ninja, or directly from there if that fails), images from poe.ninja, exchange history and images from Grinding Gear Games and game data from RePoE. It also asks GitHub whether there is a new version.
 
 ---
 

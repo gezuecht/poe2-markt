@@ -165,7 +165,7 @@ test('Katalog: Preise aus dem Sammelstand der Projektseite', async (t) => {
   const kategorien = { Currency: { geholt: Date.now() - 60_000, daten: { core, items: [{ id: 'x', name: 'Exalted Orb' }], lines: [{ id: 'x', primaryValue: 0.01 }] } },
     Runes: { geholt: Date.now() - 7 * 3_600_000, daten: { core, items: [{ id: 'r', name: 'Alte Rune' }], lines: [{ id: 'r', primaryValue: 2 }] } }, Ritual: { geholt: null, daten: null } };
   const abrufe = [];
-  const server = http.createServer((req, res) => { abrufe.push(req.url); res.setHeader('Content-Type', 'application/json'); res.end(JSON.stringify(req.url === '/ligen.json' ? [{ id: 'HC Test', name: 'HC Test' }] : { kategorien })); });
+  const server = http.createServer((req, res) => { abrufe.push(req.url); res.setHeader('Content-Type', 'application/json'); res.end(JSON.stringify(req.url === '/ligen.json' ? { geholt: Date.now(), daten: [{ id: 'HC Test', name: 'HC Test' }] } : { kategorien })); });
   await new Promise((r) => server.listen(0, '127.0.0.1', r)); t.after(() => server.close());
   const k = new Katalog(await ordner(t), undefined, `http://127.0.0.1:${server.address().port}`);
   k.namen = { deutsch: () => null, ids: () => [] }; // ohne Namenslisten aus dem Netz
@@ -177,6 +177,31 @@ test('Katalog: Preise aus dem Sammelstand der Projektseite', async (t) => {
   assert.equal(r.stand, kategorien.Runes.geholt); // der älteste Teil zählt
   assert.deepEqual(r.fehler.filter((f) => f.alterStand).map((f) => f.kategorie), ['Runen']);
   assert.equal(r.fehler.length, KATEGORIEN.length - 1);
+});
+
+test('Katalog: Fällt der Sammelstand aus, kommen die Preise direkt, ohne Netz bleibt der alte', async (t) => {
+  const core = { primary: 'divine', rates: { exalted: 100, chaos: 50 }, items: [] };
+  const antwort = (name) => ({ core, items: [{ id: 'x', name }], lines: [{ id: 'x', primaryValue: 1 }] });
+  const alt = Date.now() - 7 * 3_600_000;
+  let lage; const abrufe = [];
+  t.mock.method(globalThis, 'fetch', async (url) => {
+    const direkt = String(url).startsWith('https://poe.ninja/'); abrufe.push(direkt ? 'direkt' : 'seite');
+    if (lage === 'aus' && !direkt) return new Response('', { status: 404 });
+    if (lage === 'ohneNetz' && direkt) throw new TypeError('fetch failed');
+    if (String(url).endsWith('ligen.json')) return Response.json({ geholt: alt, daten: [{ id: 'Alt', name: 'Alt' }] });
+    if (String(url).endsWith('/leagues')) return Response.json([{ id: 'Neu', name: 'Neu' }]);
+    return Response.json(direkt ? antwort('Direkt') : { kategorien: { Currency: { geholt: alt, daten: antwort('Gesammelt') } } });
+  });
+  const lauf = async (l) => {
+    lage = l; abrufe.length = 0;
+    const k = new Katalog(await ordner(t), undefined, 'https://wer.github.io/p/preise'); k.namen = { deutsch: () => null, ids: () => [] };
+    const [liga] = await k.ligen(); const r = await k.lade(liga.id);
+    return { liga: liga.id, name: r.items[0].name, direkt: abrufe.filter((a) => a === 'direkt').length, alt: r.fehler.some((f) => f.alterStand) };
+  };
+  const alle = KATEGORIEN.length + 1; // alle Kategorien und die Ligen
+  assert.deepEqual(await lauf('veraltet'), { liga: 'Neu', name: 'Direkt', direkt: alle, alt: false });
+  assert.deepEqual(await lauf('aus'), { liga: 'Neu', name: 'Direkt', direkt: alle, alt: false });
+  assert.deepEqual(await lauf('ohneNetz'), { liga: 'Alt', name: 'Gesammelt', direkt: alle, alt: true });
 });
 
 test('Katalog: Umwandlung und Klammern', () => {
