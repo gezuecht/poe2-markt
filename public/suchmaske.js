@@ -5,7 +5,7 @@ import { namen, passt, suchtext } from './format.js';
 import { moeglich } from './item.js';
 import { bild, geld, uniqueKarte, waehrungsbild, waehrungsname, waehrungswahl } from './karten.js';
 import { PLAETZE } from './plan.js';
-import { ARTEN, HANDELSARTEN, JE_STUECK, SELTENHEITEN, SORTIERUNG, WERTE, istLeer, klassenZu, leereMaske, passendeUniques, pruefeMaske, statPasst, suchlink } from './suche.js';
+import { ARTEN, HANDELSARTEN, JE_STUECK, SELTENHEITEN, SORTIERUNG, WERTE, istLeer, klassenZu, knappDaneben, leereMaske, passendeUniques, pruefeMaske, statPasst, suchlink } from './suche.js';
 import { T, gegenstandText, komma, statText } from './sprache.js';
 
 const HERKUNFT = { implicit: T('Implizit'), enchant: T('Verzauberung'), augment: T('Rune/Seelenkern'), fractured: T('Fraktioniert'), desecrated: T('Entweiht'), crafted: T('Gefertigt'), sanctum: T('Relikt') };
@@ -243,14 +243,23 @@ function zeichneTreffer() {
   }
   const link = (i) => suchlink(lage.liga, { ...maske, art: '', seltenheit: 'unique', gegenstand: { name: i.name, typ: i.basis, text: i.name }, verderbt: i.verderbt ? 'true' : maske.verderbt });
   const ungeprueft = WEITERE.filter(([id]) => JE_STUECK.includes(id) && gesetzt(id)).map(([, text]) => text);
+  const nah = knappDaneben(lage.uniques, maske, lage.kurse);
+  const karten = (liste, knapp = false) => h('div', { class: 'karten' }, liste.map((i) => uniqueKarte(i, { lage, link: link(i), plane: planeHier, werte: WEITERE.map(([id]) => id).filter(gesetzt), knapp, trifft: (m) => maske.stats.some((s) => s.en && statPasst(m.text, s)) })));
   l.sort(SORTIERUNG[sortierung][1]);
   $('zutreffern').hidden = !l.length;
   $('zutreffern').textContent = `${l.length} ${l.length === 1 ? 'Unique' : 'Uniques'} ↓`;
+  if (!l.length && nah.length) {
+    ziel.replaceChildren(h('div', { class: 'trefferkopf' }, h('h2', {}, T('So viel hat normal kein Unique'))),
+      h('p', { class: 'warnung' }, T('Einzelne Stücke haben trotzdem mehr, zum Beispiel verderbte mit einer Zusatzeigenschaft. Die findest du über „Angebote suchen“.')),
+      h('p', { class: 'leise' }, T('Diese kommen mit ihren normalen Werten am nächsten dran. Der übliche Preis gilt für normale Stücke, stärkere kosten meist mehr.')), karten(nah.slice(0, 6), true));
+    return;
+  }
   ziel.replaceChildren(...[
     h('div', { class: 'trefferkopf' }, h('h2', {}, l.length === 1 ? T('1 passendes Unique') : T`${l.length} passende Uniques`),
       h('select', { 'aria-label': T('Sortierung'), onchange: (e) => { sortierung = e.target.value; speicher('sortierung', sortierung); zeichneTreffer(); } }, Object.entries(SORTIERUNG).map(([id, [text]]) => h('option', { value: id, selected: id === sortierung }, text)))),
     ungeprueft.length ? h('p', { class: 'warnung' }, T`In dieser Liste nicht berücksichtigt: ${ungeprueft.join(', ')}. Das prüft erst die Handelsseite.`) : null,
-    l.length ? h('div', { class: 'karten' }, l.slice(0, anzahl).map((i) => uniqueKarte(i, { lage, link: link(i), plane: planeHier, werte: WEITERE.map(([id]) => id).filter(gesetzt), trifft: (m) => maske.stats.some((s) => s.en && statPasst(m.text, s)) })))
+    nah.length ? h('p', { class: 'leise klein' }, T('Gerechnet mit den normalen Werten. Einzelne Stücke anderer Uniques können auch so viel haben, die findest du über „Angebote suchen“.')) : null,
+    l.length ? karten(l.slice(0, anzahl))
       : h('div', { class: 'leerbild' }, h('p', {}, maske.seltenheit === 'unique' ? T('Kein Unique passt zu allen Angaben. Nimm eine Eigenschaft oder einen Wert weg oder erhöh Level oder Preis.') : T('Kein Unique passt. Seltene Gegenstände findest du über „Angebote suchen“.'))),
     l.length > anzahl ? h('button', { type: 'button', class: 'mehr', onclick: () => { anzahl += 48; zeichneTreffer(); } }, T`Weitere anzeigen (${l.length - anzahl})`) : null,
   ].filter(Boolean));

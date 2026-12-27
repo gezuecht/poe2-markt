@@ -2,7 +2,7 @@
 import { h, mitTipp } from './dom.js';
 import { tagName } from './passend.js';
 import { EINHEITEN, namen, umgerechnet, zahl, zusatzText } from './format.js';
-import { SPRACHE, T, komma } from './sprache.js';
+import { SPRACHE, T, komma, statText } from './sprache.js';
 import { spanneVon } from './suche.js';
 
 /** Bild mit Ersatz: Fehlt die Datei, steht dort der erste Buchstabe. */
@@ -63,6 +63,15 @@ export function buildkasten({ eintraege, titel, hinweis, knopf, aktiv = null, le
     h('div', { class: 'fassungen' }, eintraege.map(fassung), Array.from({ length: Math.max(0, n) }, () => h('div', { class: 'fassung frei' }, h('button', { type: 'button', class: 'gemme', tabindex: '-1', 'aria-label': T('Freie Fassung'), onclick: () => frei?.() })))));
 }
 
+/** „155 zu maximalem Leben“, wenn man es hat, sonst „# zu maximalem Leben (ab 124)“. Bei „# bis #“ zählt der Durchschnitt, so wie auf der Handelsseite. */
+export function eigenschaft(s, da) {
+  const wert = s.min ?? s.max;
+  const text = da ? statText(s).replace(/# (?:bis|to) #/, 'Ø #') : statText(s);
+  if (wert === null) return text;
+  if (da && text.split('#').length === 2) return text.replace(/[+-]?#/, komma(wert));
+  return `${text} (${da ? '' : s.min === null ? T('bis ') : T('ab ')}${komma(wert)})`;
+}
+
 export const modText = (m, sprache) => (sprache === 'de' && m.de ? m.de : m.text);
 
 /** Karte für ein Unique. "lage" kommt aus app.js; "trifft" hebt passende Eigenschaften hervor. */
@@ -70,10 +79,10 @@ const KURZ = { dps: 'DPS', pdps: T('Physische DPS'), edps: T('Elementare DPS'), 
 /** "DPS 155 bis 242": was die gerade angebotenen Exemplare haben. */
 function wertMarke(id, [von, bis], gesucht) {
   const z = (x) => `${id === 'aps' || id === 'crit' ? komma(Math.round(x * 100) / 100) : Math.round(x)}${id === 'crit' || id === 'block' ? ' %' : ''}`;
-  return h('span', { class: `marke${gesucht ? ' gut' : ''}`, title: T('So viel haben die Exemplare, die gerade angeboten werden, mit Qualität und Runen.') }, KURZ[id], ' ', z(von) === z(bis) ? z(bis) : !von ? T`bis ${z(bis)}` : T`${z(von)} bis ${z(bis)}`);
+  return h('span', { class: `marke${gesucht ? ' gut' : ''}`, title: T('So viel hat es normalerweise, mit Qualität und Runen. Einzelne verderbte Stücke können mehr haben.') }, KURZ[id], ' ', z(von) === z(bis) ? z(bis) : !von ? T`bis ${z(bis)}` : T`${z(von)} bis ${z(bis)}`);
 }
 
-export function uniqueKarte(i, { lage, link, marken = [], werte = [], trifft = () => false, plane = lage.planeUnique }) {
+export function uniqueKarte(i, { lage, link, marken = [], werte = [], knapp = false, trifft = () => false, plane = lage.planeUnique }) {
   const [haupt, neben] = namen(i, lage.sprache);
   const basis = lage.sprache === 'de' ? i.basisDe ?? i.basis : i.basis;
   const mods = [...i.mods.implizit.map((m) => ({ ...m, implizit: true })), ...i.mods.explizit];
@@ -84,7 +93,7 @@ export function uniqueKarte(i, { lage, link, marken = [], werte = [], trifft = (
       h('div', {}, h('h3', {}, haupt), neben ? h('div', { class: 'leise klein' }, neben) : null, h('div', { class: 'klein' }, [basis, zusatzText(i)].filter(Boolean).join(' · '))),
       lage.stern(i)),
     h('div', { class: 'marken' }, h('span', { class: 'marke' }, i.stufe ? T`ab Level ${i.stufe}` : T('Level nicht angegeben')),
-      [...new Set(['dps', ...werte])].map((id) => { const s = spanneVon(i, id); return s && KURZ[id] ? wertMarke(id, s, werte.includes(id)) : null; }), marken.map((t) => h('span', { class: 'marke gut' }, t))),
+      [...new Set(['dps', ...werte])].map((id) => { const s = spanneVon(i, id); return s && KURZ[id] ? wertMarke(id, s, werte.includes(id) && !knapp) : null; }), marken.map((t) => h('span', { class: 'marke gut' }, t))),
     h('ul', { class: 'mods' }, mods.slice(0, sichtbar).map(punkt)),
     mods.length > sichtbar ? h('details', {}, h('summary', {}, T`${mods.length - sichtbar} weitere Eigenschaften`), h('ul', { class: 'mods' }, mods.slice(sichtbar).map(punkt))) : null,
     h('div', { class: 'kartenfuss' },

@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import http from 'node:http';
+import { deflateSync } from 'node:zlib';
 import os from 'node:os';
 import path from 'node:path';
 import { BASIS, Boerse, verdichte } from '../lib/boerse.mjs';
@@ -12,13 +13,15 @@ import { Versionen, adressen, istNeuer } from '../lib/projekt.mjs';
 import { bestaendigkeit, fasseZusammen, rechne, vergleiche } from '../lib/tausch.mjs';
 import { baueStats } from '../lib/stats.mjs';
 import { Suchen } from '../lib/suchen.mjs';
-import { anfrage, istLeer, klassenZu, leereMaske, passendeUniques, pruefeMaske, statPasst, suchlink } from '../public/suche.js';
+import { anfrage, istLeer, klassenZu, leereMaske, knappDaneben, passendeUniques, pruefeMaske, statPasst, suchlink } from '../public/suche.js';
 import { baueWoerterbuch, namenslisten, Satzbau, uebersetze, verbinde } from '../lib/texte.mjs';
 import { baueKlassen } from '../lib/klassen.mjs';
 import { besteBasen, bewerte, levelplan, passendeFertigkeiten, uniquesFuerKlasse } from '../public/passend.js';
 import { Charaktere } from '../lib/charaktere.mjs';
 import { baueStatIndex, findeStat, gegenPlan, guete, liesItem, liesWare, liesWert, maskeZuItem, moeglich } from '../public/item.js';
+import { holeBuild } from '../lib/build.mjs';
 import { hinweise, kosten, leererCharakter, maskeFuerUnique, platzFuer, pruefeCharakter, vorschlag } from '../public/plan.js';
+import { alsSpieltext, bekannterCharakter, entpacke, istBuild, liesBuild, liesXml, maskeFuerBesseres, pobbinKennung, trageEin } from '../public/pob.js';
 import { handelsadresse, setzeHandelsnamen } from '../public/handel.js';
 import { EN, T, komma, statText, uebersetzt } from '../public/sprache.js';
 import { Lootfilter, spielordner } from '../lib/lootfilter.mjs';
@@ -372,6 +375,11 @@ test('Suche: DPS und andere Werte sieben auch die Unique-Liste', () => {
   assert.deepEqual(mit({ spirit: { min: 35, max: null } }), ['Zepter']);
   assert.equal(mit({ qualitaet: { min: 10, max: null } }).length, 4, 'hängt vom einzelnen Stück ab');
   assert.deepEqual(mit({ gemlevel: { min: 10, max: null } }), []);
+  const nah = (werte, rest = {}) => knappDaneben(l, { ...leereMaske(), werte, ...rest }, {}).map((i) => i.name);
+  assert.deepEqual(nah({ dps: { min: 400, max: null } }), ['stark', 'schwach'], 'die nächsten zuerst, ohne Schaden gar nicht');
+  assert.deepEqual(nah({ dps: { min: 200, max: null } }), ['schwach'], 'was passt, steht schon in der Liste');
+  assert.deepEqual([nah({ dps: { min: null, max: 10 } }), nah({}), nah({ dps: { min: 400, max: null } }, { seltenheit: 'rare' })], [[], [], []]);
+  assert.deepEqual(nah({ dps: { min: 400, max: null }, crit: { min: 10, max: null } }), ['stark'], 'der schlechteste Wert zählt');
 });
 
 test('Gespeicherte Suchen: speichern, ersetzen, löschen', async (t) => {
@@ -771,4 +779,86 @@ test('Oberfläche: Neuzeichnen wartet einen laufenden Klick ab', async (t) => {
   assert.deepEqual(ablauf, ['gezeichnet', 'geklickt', 'gezeichnet']);
   melde('pointerdown', { target: { closest: () => ({}) } }); nachKlick(zeichne);
   assert.equal(ablauf.length, 4, 'Auswahllisten halten nichts auf');
+});
+
+const packe = (xml) => deflateSync(Buffer.from(xml)).toString('base64').replaceAll('+', '-').replaceAll('/', '_');
+const RING = (id, zeilen, kopf = 'Rarity: RARE\nDoom Loop\nRuby Ring') => `<Item id="${id}">\n${kopf}\nItem Level: 80\nLevelReq: 60\nImplicits: 1\n{tags:cold}+20% to Cold Resistance\n${zeilen}\n<ModRange id="1" range="0.5"/></Item>`;
+const POB = `<?xml version="1.0" encoding="UTF-8"?>
+<PathOfBuilding2>
+<Build level="86" className="Ranger" ascendClassName="Abyssal Eye" mainSocketGroup="2"><PlayerStat stat="CombinedDPS" value="40122.6"/><PlayerStat stat="FullDPS" value="0"/><PlayerStat stat="Life" value="2397"/><PlayerStat stat="Egal" value="1"/><PlayerStat stat="Mana" value="inf"/></Build>
+<Import lastCharacterHash="${'a1'.repeat(20)}"/>
+<Tree activeSpec="1"><Spec><Sockets><Socket nodeId="5" itemId="9"/></Sockets></Spec></Tree>
+<Items activeItemSet="2">
+${RING(1, '{range:0.5}+(30-41) to maximum Life\n{crafted}+10 to maximum Life\n+25% to Cold Resistance\nUnbekannte Zeile &amp; mehr')}
+${RING(2, '{variant:1}+5 to maximum Life\n{variant:2}+7 to maximum Life\nCorrupted', 'Rarity: UNIQUE\nTeurer Ring\nRuby Ring\nVariant: A\nVariant: B\nSelected Variant: 2')}
+${RING(3, '+1 to maximum Life', 'Rarity: MAGIC\nStrong Shortbow of X')}
+<ItemSet id="1"><Slot name="Ring 1" itemId="2"/></ItemSet>
+<ItemSet id="2" weaponSet="1"><Slot name="Ring 1" itemId="1"/><Slot name="Ring 2" itemId="2"/><Slot name="Weapon 1" itemId="0"/><Slot name="Weapon 1 Swap" itemId="3"/></ItemSet>
+</Items>
+<Skills activeSkillSet="1"><SkillSet id="1">
+<Skill enabled="true"><Gem enabled="true" gemId="F2" nameSpec="Zweiter"/><Gem enabled="true" gemId="S1" nameSpec="Hilfe"/><Gem enabled="false" gemId="S2" nameSpec="Aus"/></Skill>
+<Skill enabled="true" mainActiveSkill="1"><Gem enabled="true" nameSpec="Lightning Arrow"/><Gem enabled="true" gemId="S1" nameSpec="Hilfe"/></Skill>
+<Skill enabled="true"><Gem enabled="true" gemId="?" nameSpec="Fremd"/></Skill>
+<Skill enabled="true" source="Tree:1"><Gem enabled="true" gemId="?" nameSpec="Vom Aufstieg"/></Skill>
+<Skill enabled="false"><Gem enabled="true" gemId="F3" nameSpec="Dritter"/></Skill>
+</SkillSet></Skills>
+</PathOfBuilding2>`;
+const POBDATEN = { klassen: [{ id: 'Ranger', aufstieg: [{ id: 'Ranger1', name: 'Deadeye', auch: ['Abyssal Eye'] }], vonSelbst: [] }], fertigkeiten: [{ id: 'F1', name: 'Lightning Arrow' }, { id: 'F2', name: 'Zweiter' }, { id: 'F3', name: 'Dritter' }], helfer: { S1: { name: 'Hilfe' }, S2: { name: 'Aus' } } };
+
+test('Path of Building: Code und Links erkennen, auspacken, falsche ablehnen', async () => {
+  const code = packe(POB);
+  assert.ok(istBuild(code) && istBuild(` ${code}\n`) && istBuild('https://pobb.in/_PSUOSv20hGV'));
+  assert.ok(!istBuild('Item Class: Rings\nRarity: Rare') && !istBuild('eNkurz') && !istBuild('https://example.com/pobb.in/abcdef'));
+  assert.deepEqual(['pobb.in/abcd12', 'https://pobb.in/u/wer/ab-cd_1/raw', 'https://pobb.in/abcd12?x=1', 'https://pobb.in/../x', 'https://poe.ninja/poe2/pob/33a25'].map(pobbinKennung), ['abcd12', 'u/wer/ab-cd_1', 'abcd12', null, null]);
+  assert.equal(await entpacke(`${code.slice(0, 40)}\n${code.slice(40)}`), POB);
+  await assert.rejects(entpacke(code.slice(0, -30)), /kein vollständiger Code/);
+  await assert.rejects(entpacke('kein Code!'), /kein vollständiger Code/);
+  await assert.rejects(entpacke(packe('<PathOfBuilding><Build/></PathOfBuilding>')), /Path of Exile 1/);
+  await assert.rejects(entpacke(packe(`<PathOfBuilding2>${' '.repeat(21_000_000)}`)), /zu groß/);
+  assert.deepEqual(liesXml('<a x="1 &lt; 2"><!-- <b/> --><b/>T&apos;xt &#65;</a>').kinder, [{ name: 'a', attr: { x: '1 < 2' }, text: "T'xt A", kinder: [{ name: 'b', attr: {}, text: '', kinder: [] }] }]);
+});
+
+test('Path of Building: Klasse, Skills, Ausrüstung und Werte', async () => {
+  const b = liesBuild(await entpacke(packe(POB)), POBDATEN, LESER, LESER.index);
+  assert.deepEqual([b.klasse, b.aufstieg, b.level, b.kennung], ['Ranger', 'Ranger1', 86, 'a1'.repeat(20)]);
+  assert.deepEqual(b.fertigkeiten, [{ id: 'F1', helfer: ['S1'] }, { id: 'F2', helfer: ['S1'] }], 'Hauptskill zuerst, Ausgeschaltetes bleibt weg');
+  assert.deepEqual(b.werte, { dps: 40122.6, anteile: [{ name: 'Lightning Arrow', dps: 40122.6 }], zahlen: { Life: 2397 } });
+  assert.deepEqual(b.fehlt, { skills: 0, fremd: ['Fremd'], juwelen: 0, zweitwaffe: false, unlesbar: [] });
+  assert.deepEqual(Object.entries(b.teile).map(([p, t]) => [p, t.name, t.item.basis?.name]), [['waffe', 'Strong Shortbow of X', 'Shortbow'], ['ring1', 'Doom Loop', 'Ruby Ring'], ['ring2', 'Teurer Ring', 'Ruby Ring']]);
+  assert.match(alsSpieltext(liesXml(RING(1, '{range:0.5}+(30-41) to maximum Life')).kinder[0].text), /\+20% to Cold Resistance \(implicit\)\n-+\n\+36 to maximum Life$/);
+  assert.match(alsSpieltext('Rarity: UNIQUE\nA\nB\nSelected Variant: 2\nImplicits: 0\n{variant:1}+5 to maximum Life\n{variant:2,3}{range:0}+(7.5-9) to maximum Life\nCorrupted'), /-\n\+7\.5 to maximum Life\n-+\nCorrupted$/);
+});
+
+test('Path of Building: eintragen, auffrischen und nachbauen', async () => {
+  const b = liesBuild(await entpacke(packe(POB)), POBDATEN, LESER, LESER.index);
+  const uniques = [{ name: 'Teurer Ring', basis: 'Ruby Ring', de: 'Teurer', klasse: 'Ring', preis: 1 }];
+  const rein = (c, eigen) => pruefeCharakter(trageEin(c, b, { eigen, uniques, stand: '2026-12-27T17:00:00.000Z' }));
+  const ich = rein({ ...leererCharakter(), id: 'a' }, true);
+  assert.deepEqual([ich.klasse, ich.level, ich.werte.dps, ich.werte.eigen], ['Ranger', 86, 40122.6, true]);
+  assert.deepEqual([ich.plaetze.ring1.da, ich.plaetze.ring1.maske.stats.map((s) => [s.en, s.min])], [true, [['# to maximum Life', 46], ['#% to Cold Resistance', 25]]], 'doppelte Eigenschaften zählen zusammen');
+  assert.deepEqual(ich.plaetze.ring2.maske.gegenstand, { name: 'Teurer Ring', typ: 'Ruby Ring', text: 'Teurer' });
+  assert.equal(kosten(ich, uniques).offen, 0);
+  const nach = rein({ ...leererCharakter(), id: 'b' }, false);
+  assert.deepEqual([nach.plaetze.ring1.da, nach.plaetze.ring1.maske.stats.map((s) => s.min), nach.werte.eigen], [false, [36, 20], false]);
+  // Auffrischen: Ein offener Wunsch bleibt stehen, ein erfüllter gilt als vorhanden.
+  const wunsch = structuredClone(ich);
+  wunsch.plaetze.ring1 = { maske: { ...ich.plaetze.ring1.maske, stats: [{ ...ich.plaetze.ring1.maske.stats[0], min: 90 }] }, da: false };
+  wunsch.plaetze.ring2.da = false;
+  const neu = rein(wunsch, true);
+  assert.deepEqual([neu.id, neu.plaetze.ring1.da, neu.plaetze.ring1.maske.stats[0].min, neu.plaetze.ring2.da], ['a', false, 90, true]);
+  assert.equal(bekannterCharakter([nach, ich], b).id, 'a');
+  assert.equal(bekannterCharakter([nach], b), null, 'ein Nachbau ist nicht der eigene Charakter');
+  assert.equal(bekannterCharakter([{ ...ich, werte: { ...ich.werte, kennung: 'b2'.repeat(20) } }], b), null, 'anderer Charakter derselben Klasse');
+  assert.equal(maskeFuerBesseres({ ...leereMaske(), stats: [1, 2, 3, 4, 5].map((n) => ({ text: `${n}`, ids: ['a.b'], min: n, max: null })) }).mindestens, 3);
+  assert.equal(pruefeCharakter({ ...ich, werte: { ...ich.werte, dps: 'x', kennung: '<b>', zahlen: { Life: 5, Boese: 1 } } }).werte.zahlen.Boese, undefined);
+});
+
+test('Path of Building: Abruf nur von pobb.in', async () => {
+  const gefragt = [];
+  const abruf = (antwort) => async (url) => { gefragt.push(url); return antwort; };
+  assert.deepEqual(await holeBuild('https://pobb.in/abcd12', abruf(new Response('eNabc-_\n'))), { code: 'eNabc-_' });
+  assert.equal(await holeBuild('https://maxroll.gg/poe2/pob/abcd12', abruf(null)), null);
+  await assert.rejects(holeBuild('https://pobb.in/abcd12', abruf(new Response('', { status: 404 }))), /nicht \(mehr\)/);
+  await assert.rejects(holeBuild('https://pobb.in/abcd12', abruf(new Response('<html>'))), /antwortet gerade nicht/);
+  assert.deepEqual([...new Set(gefragt)], ['https://pobb.in/abcd12/raw']);
 });

@@ -4,6 +4,7 @@ import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Boerse, BASIS } from './lib/boerse.mjs';
+import { holeBuild } from './lib/build.mjs';
 import { Charaktere } from './lib/charaktere.mjs';
 import { Katalog, KATEGORIEN } from './lib/katalog.mjs';
 import { Klassen } from './lib/klassen.mjs';
@@ -22,6 +23,7 @@ const DATEN = process.env.POE2_MARKT_DATEN ?? path.join(WURZEL, 'daten');
 const SEITEN = {
   '/': ['index.html', 'text/html; charset=utf-8'],
   '/app.js': ['app.js', 'text/javascript; charset=utf-8'],
+  '/builds.js': ['builds.js', 'text/javascript; charset=utf-8'],
   '/dom.js': ['dom.js', 'text/javascript; charset=utf-8'],
   '/gamepad.js': ['gamepad.js', 'text/javascript; charset=utf-8'],
   '/karten.js': ['karten.js', 'text/javascript; charset=utf-8'],
@@ -39,6 +41,7 @@ const SEITEN = {
   '/nachschlagen.js': ['nachschlagen.js', 'text/javascript; charset=utf-8'],
   '/plan.js': ['plan.js', 'text/javascript; charset=utf-8'],
   '/planer.js': ['planer.js', 'text/javascript; charset=utf-8'],
+  '/pob.js': ['pob.js', 'text/javascript; charset=utf-8'],
   '/pruefer.js': ['pruefer.js', 'text/javascript; charset=utf-8'],
   '/style.css': ['style.css', 'text/css; charset=utf-8'],
 };
@@ -132,6 +135,11 @@ const API = {
     try { return await charaktere.setze(c); } catch (f) { throw f.code ? f : new Anfragefehler(f.message); }
   },
   'DELETE /api/charaktere': async (url) => charaktere.entferne(url.searchParams.get('id')),
+  'GET /api/build': async (url) => {
+    const b = await holeBuild(url.searchParams.get('link') ?? '');
+    if (!b) throw new Anfragefehler('Von dieser Seite kann die App keinen Build laden');
+    return b;
+  },
   'GET /api/lootfilter': async () => lootfilter.lies(),
   'PUT /api/lootfilter': async (_url, req) => {
     const e = await koerper(req);

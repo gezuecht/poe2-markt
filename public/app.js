@@ -6,7 +6,8 @@ import { KOMBI, richteGamepadEin, zeigeKombi } from './gamepad.js';
 import { zeichneKlasse } from './klasse.js';
 import { zeichneLootfilter } from './lootfilter.js';
 import { zeichneNachschlagen } from './nachschlagen.js';
-import { aktiverCharakter, charakterFuer, ladeCharaktere, lege, planeFertigkeit, planeUnique, schalteFertigkeit, schalteHelfer, zeichnePlaner } from './planer.js';
+import { aktiverCharakter, charakterFuer, ladeCharaktere, lege, oeffneImport, planeFertigkeit, planeUnique, schalteFertigkeit, schalteHelfer, zeichnePlaner } from './planer.js';
+import { istBuild } from './pob.js';
 import { istItemtext, pruefeText, zeichnePruefer } from './pruefer.js';
 import { ladeSuchen, zeichneSuchmaske } from './suchmaske.js';
 import { GEBIET, SPRACHE, T, komma } from './sprache.js';
@@ -361,7 +362,10 @@ let kopiert = ''; // kam, bevor die Preise geladen waren
 async function pruefeKopiertes(text) { kopiert = z.katalog ? '' : text; if (kopiert) return; await pruefeText(text); wechsle('pruefer'); }
 document.addEventListener('paste', async (e) => {
   const text = e.clipboardData?.getData('text') ?? '';
-  if (!z.katalog || !istItemtext(text)) return;
+  if (!z.katalog) return;
+  // Ein Build aus Path of Building landet im Planer, außer man fügt ihn in ein Feld ein (z. B. als Notiz).
+  if (istBuild(text) && !e.target.closest?.('input, textarea')) { e.preventDefault(); oeffneImport(text); wechsle('planer'); return; }
+  if (!istItemtext(text)) return;
   e.preventDefault();
   await pruefeKopiertes(text);
 });

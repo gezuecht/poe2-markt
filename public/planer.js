@@ -1,21 +1,23 @@
 // Charakter-Planer: Ausrüstung, Fertigkeiten, Kosten.
+import { importteil, wertetafel } from './builds.js';
 import { holeKlassen, holeWissen } from './daten.js';
 import { $, api, h, liesZahl, melde, nachKlick, speicher, toast } from './dom.js';
 import { namen } from './format.js';
-import { bild, buildkasten, geld, waehrungsbild, waehrungsname } from './karten.js';
+import { bild, buildkasten, eigenschaft, geld, waehrungsbild, waehrungsname } from './karten.js';
 import { setzeKlasse, zeigeFertigkeiten } from './klasse.js';
 import { tagName } from './passend.js';
 import { PLAETZE, hinweise, istLevel, kosten, leererCharakter, maskeFuerUnique, platzFuer, platzName, pruefeCharakter, uniqueZu, vorschlag } from './plan.js';
+import { bekannterCharakter, maskeFuerBesseres, trageEin } from './pob.js';
 import { ARTEN, SELTENHEITEN, klassenZu, suchlink } from './suche.js';
 import { holeLevel, setzeLevel, starteSuche } from './suchmaske.js';
-import { T, gegenstandText, komma, statText } from './sprache.js';
+import { GEBIET, T, gegenstandText } from './sprache.js';
 
 let liste = [];
 let id = speicher('charakter');
 let daten = null;
 let basen = [];
 let lage = null;
-const ui = { vorschlaege: {}, budget: '', offen: null, tags: null, extra: false, notiz: false };
+const ui = { vorschlaege: {}, budget: '', offen: null, tags: null, extra: false, notiz: false, import: null };
 const EXTRA = 10; // ab hier Fläschchen, Phiolen und Juwelen, die sind eingeklappt
 const zeichneJetzt = () => { if (lage?.istOffen('planer')) zeichnePlaner(lage); };
 const zeichneNeu = () => nachKlick(zeichneJetzt);
@@ -105,6 +107,26 @@ export const schalteHelfer = (f, helfer, klasse = null) => nacheinander(async ()
   zeichneNeu();
 });
 
+/** Öffnet „Build holen“, auf Wunsch gleich mit einem eingefügten Code oder Link. */
+export function oeffneImport(eingang = null) { ui.import = { eingang }; }
+/** Legt den gelesenen Build als Charakter an oder frischt den vorhandenen auf. "art": eigen, auffrischen, nachbauen. */
+const uebernimmBuild = (build, art) => nacheinander(async () => {
+  const k = daten.klassen.find((x) => x.id === build.klasse);
+  const a = k?.aufstieg.find((x) => x.id === build.aufstieg) ?? k;
+  const grund = a ? namen(a, lage.sprache)[0] : T('Mein Charakter');
+  const wunsch = (art === 'nachbauen' ? T`${grund} (Nachbau)` : grund).slice(0, 36);
+  let name = wunsch;
+  for (let n = 2; liste.some((x) => x.name === name); n++) name = `${wunsch} ${n}`;
+  const alt = art === 'auffrischen' ? bekannterCharakter(liste, build) : null;
+  const c = trageEin(alt ?? neu({ name, klasse: null, level: null }), build, { eigen: art !== 'nachbauen', uniques: lage.uniques, stand: new Date().toISOString() });
+  if (!(await sichere(c))) return;
+  aktiviere(c);
+  ui.import = null;
+  toast(alt ? T`„${c.name}“ ist auf dem neuesten Stand.` : T`„${c.name}“ ist im Planer.`);
+  zeichneNeu();
+  $('inhalt').scrollTop = 0;
+});
+
 const alleFertigkeiten = () => [...daten.fertigkeiten, ...daten.klassen.flatMap((k) => k.vonSelbst)];
 const artName = (art) => ARTEN.flatMap(([n, i, l]) => [[i, n], ...l]).find(([i]) => i === art)?.[1];
 
@@ -131,13 +153,16 @@ function karte([platz, name, arten], c, klasse) {
       h('div', { class: 'platzknoepfe' }, h('button', { type: 'button', onclick: () => sucheFuer(platz, name, { art, seltenheit: '' }) }, T('Aussuchen'))));
   }
   const u = uniqueZu(p.maske, lage.uniques);
+  const basis = p.teil && basen.find((b) => b.name === p.teil.basis);
   let link = null;
   try { link = suchlink(lage.liga, p.maske); } catch { /* unvollständige Suche */ }
   return h('article', { class: `platz belegt-${p.maske.seltenheit || 'normal'}${p.da ? ' erledigt' : ''}`, style: `--ort: ${platz}` }, h('div', { class: 'platzname' }, name, h('label', {}, h('input', { type: 'checkbox', checked: p.da, onchange: (e) => aendere((x) => { x.plaetze[platz].da = e.target.checked; }) }), T('hab ich'))),
-    h('div', { class: 'platzinhalt' }, u ? bild(u.bild, u.name, 'platzbild') : symbol(), h('div', {}, h('strong', { class: `selten-${p.maske.seltenheit || 'normal'}` }, u ? namen(u, lage.sprache)[0] : beschreibe(p.maske)),
+    h('div', { class: 'platzinhalt' }, u ? bild(u.bild, u.name, 'platzbild') : basis ? bild(basis.bild, basis.name, 'platzbild') : symbol(), h('div', {}, h('strong', { class: `selten-${p.maske.seltenheit || 'normal'}` }, u ? namen(u, lage.sprache)[0] : p.teil?.name ?? beschreibe(p.maske)),
+      p.teil?.name && basis ? h('div', { class: 'leise klein' }, namen(basis, lage.sprache)[0]) : null,
       u ? h('div', { class: 'klein' }, p.da ? '' : geld(u.preis, lage), h('span', { class: 'leise' }, `${p.da ? '' : ' · '}${u.stufe ? T`ab Level ${u.stufe}` : T('Level nicht angegeben')}`)) : null,
-      p.maske.stats.length ? h('ul', { class: 'mods klein' }, p.maske.stats.slice(0, 6).map((s) => h('li', {}, `${statText(s)}${s.min !== null ? ` (${p.da ? '' : T('ab ')}${komma(s.min)})` : ''}`))) : null)),
+      p.maske.stats.length ? h('ul', { class: 'mods klein' }, p.maske.stats.slice(0, 6).map((s) => h('li', {}, eigenschaft(s, p.da)))) : null)),
     h('div', { class: 'platzknoepfe' }, link && !p.da ? h('a', { href: link, target: '_blank', rel: 'noopener noreferrer' }, T('Angebote ↗')) : null,
+      p.da && p.maske.stats.length ? h('button', { type: 'button', onclick: () => sucheFuer(platz, name, maskeFuerBesseres(p.maske)) }, T('Besseres suchen')) : null,
       h('button', { type: 'button', onclick: () => sucheFuer(platz, name, p.maske, true) }, T('Ändern')), h('button', { type: 'button', 'aria-label': T`${name} leeren`, onclick: () => aendere((x) => { delete x.plaetze[platz]; }) }, T('Leeren'))));
 }
 
@@ -184,6 +209,15 @@ function kopf(c) {
     } })))];
 }
 
+/** Die Werte aus Path of Building mit Datum und Knopf zum Auffrischen. */
+function werteteil(c) {
+  if (!c.werte) return null;
+  const stand = new Date(c.werte.stand);
+  return h('section', { class: 'kasten wertekasten' }, wertetafel(c.werte, alleFertigkeiten(), lage),
+    h('p', { class: 'leise klein' }, Number.isNaN(stand.getTime()) ? null : T`Berechnet von Path of Building, eingelesen am ${stand.toLocaleDateString(GEBIET)}.`, ' ', c.werte.eigen ? T('Hast du etwas gewechselt, hol dir dort einen neuen Code.') : T('Das sind die Werte des Vorbilds.'), ' ',
+      h('button', { type: 'button', class: 'leiser', onclick: () => { oeffneImport(); zeichneNeu(); } }, T('Neuen Code einfügen'))));
+}
+
 const schritt = (nr, titel, text, ...inhalt) => h('section', { class: 'schritt', id: `schritt-${nr}` }, h('h2', {}, h('span', { class: 'nummer', 'aria-hidden': 'true' }, nr), titel), h('p', { class: 'leise' }, text), ...inhalt);
 
 /** Alles, was geplant, aber noch nicht vorhanden ist. */
@@ -209,10 +243,15 @@ export async function zeichnePlaner(neueLage) {
     try { const [d, w] = await Promise.all([holeKlassen(), holeWissen()]); basen = w.basen; daten = d; } catch (e) { ziel.replaceChildren(h('p', { class: 'warnung' }, T`Spieldaten nicht geladen: ${e.message}`), h('button', { class: 'drehen', onclick: zeichneNeu }, T('Nochmal versuchen'))); return; }
     if (!lage.istOffen('planer')) return;
   }
+  if (ui.import) {
+    ziel.replaceChildren(h('section', { class: 'seite' }, importteil(ui.import, { daten, basen, lage, neu: zeichneNeu, zu: () => { ui.import = null; zeichneNeu(); }, fruehere: (b) => bekannterCharakter(liste, b), nimm: (art) => uebernimmBuild(ui.import.build, art) })));
+    return;
+  }
+  const holen = () => { oeffneImport(); zeichneNeu(); };
   const c = aktiverCharakter();
   const anlegen = () => nacheinander(async () => { const x = neu({ name: liste.length ? T`Charakter ${liste.length + 1}` : T('Mein Charakter') }); if (await sichere(x)) { aktiviere(x); zeichneNeu(); } });
   if (!c) {
-    ziel.replaceChildren(h('div', { class: 'leerbild' }, h('h2', {}, T('Plane deinen Charakter')), h('p', {}, T('Der Planer ist ein Einkaufszettel für deinen Charakter: Du suchst aus, was du tragen willst. Die App zeigt, was noch fehlt, was es ungefähr kostet und wo es Angebote gibt.')), h('button', { type: 'button', class: 'haupt', onclick: anlegen }, T('Charakter anlegen'))));
+    ziel.replaceChildren(h('div', { class: 'leerbild' }, h('h2', {}, T('Plane deinen Charakter')), h('p', {}, T('Der Planer ist ein Einkaufszettel für deinen Charakter: Du suchst aus, was du tragen willst. Die App zeigt, was noch fehlt, was es ungefähr kostet und wo es Angebote gibt.')), h('button', { type: 'button', class: 'haupt', onclick: anlegen }, T('Charakter anlegen')), h('div', {}, h('button', { type: 'button', class: 'drehen', onclick: holen }, T('Aus Path of Building holen')))));
     return;
   }
   const scroll = ziel.scrollTop;
@@ -223,10 +262,10 @@ export async function zeichnePlaner(neueLage) {
   const extraBelegt = extra.filter(([id]) => c.plaetze[id]).length;
   const extraVorschlag = extra.some(([id]) => ui.vorschlaege[id]);
   ziel.replaceChildren(h('section', { class: 'seite' },
-    h('div', { class: 'reiter', role: 'group', 'aria-label': T('Charaktere') }, liste.map((x) => h('button', { type: 'button', class: x.id === c.id ? 'an' : null, 'aria-pressed': String(x.id === c.id), onclick: () => nacheinander(() => { aktiviere(liste.find((y) => y.id === x.id)); zeichneNeu(); }) }, x.name)), h('button', { type: 'button', onclick: anlegen }, T('+ Neu'))),
+    h('div', { class: 'reiter', role: 'group', 'aria-label': T('Charaktere') }, liste.map((x) => h('button', { type: 'button', class: x.id === c.id ? 'an' : null, 'aria-pressed': String(x.id === c.id), onclick: () => nacheinander(() => { aktiviere(liste.find((y) => y.id === x.id)); zeichneNeu(); }) }, x.name)), h('button', { type: 'button', onclick: anlegen }, T('+ Neu')), h('button', { type: 'button', onclick: holen }, T('Aus Path of Building holen'))),
     h('nav', { class: 'sprungleiste', 'aria-label': T('Schritte') }, [[1, T('Dein Charakter'), klasse ? [namen(klasse, lage.sprache)[0], c.level ? `Level ${c.level}` : null].filter(Boolean).join(', ') : T('Klasse fehlt noch')], [2, T('Ausrüstung'), T`${PLAETZE.slice(0, EXTRA).filter(([p]) => c.plaetze[p]).length} von ${EXTRA} gewählt`], [3, T('Einkaufsliste'), T`${PLAETZE.filter(([p]) => c.plaetze[p] && !c.plaetze[p].da).length} offen`, k.summe ? [' · ', geld(k.summe, lage)] : null]].map(([nr, titel, stand, summe]) =>
       h('button', { type: 'button', onclick: () => $(`schritt-${nr}`).scrollIntoView({ behavior: 'smooth' }) }, h('span', { class: 'nummer', 'aria-hidden': 'true' }, nr), h('span', {}, h('strong', {}, titel), h('span', { class: 'leise klein' }, stand, summe))))),
-    schritt(1, T('Dein Charakter'), klasse ? T('Damit die App weiß, was du tragen kannst.') : T('Wähl zuerst deine Klasse, dann weiß die App, was du tragen kannst.'), kopf(c), ...fertigkeitenteil(c, klasse).filter(Boolean)),
+    schritt(1, T('Dein Charakter'), klasse ? T('Damit die App weiß, was du tragen kannst.') : T('Wähl zuerst deine Klasse, dann weiß die App, was du tragen kannst.'), kopf(c), werteteil(c), ...fertigkeitenteil(c, klasse).filter(Boolean)),
     schritt(2, T('Was willst du tragen?'), T('Klick bei einem Platz auf „Aussuchen“ und nimm in der Suche mit „+ Plan“, was dir gefällt. Was du schon trägst, hakst du mit „hab ich“ ab.'),
       warn.length ? h('ul', { class: 'kasten warnliste' }, warn.map((x) => h('li', {}, x))) : null,
       vorschlagsteil(c, klasse), h('div', { class: 'puppe' }, PLAETZE.slice(0, EXTRA).map((p) => karte(p, c, klasse))),

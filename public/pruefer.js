@@ -84,11 +84,16 @@ function planvergleich(item) {
   if (!platz || !c) return null;
   const plaetze = platz === 'ring1' ? ['ring1', 'ring2'] : [platz];
   const teile = plaetze.filter((id) => c.plaetze[id]?.maske.stats.length).map((id) => {
-    const l = gegenPlan(item, c.plaetze[id].maske);
+    const { da, maske } = c.plaetze[id];
+    const l = gegenPlan(item, maske);
+    if (da) {
+      return h('div', {}, h('strong', {}, T`${platzName(id)}: bei ${l.filter((x) => x.gut).length} von ${l.length} Eigenschaften mindestens so gut wie deins`),
+        h('ul', { class: 'mods' }, l.map((x) => h('li', { class: x.gut ? 'gesucht' : 'implizit' }, `${x.gut ? '✔' : '✘'} ${x.text}${x.min !== null ? T`, deins hat ${zahl(x.min)}` : ''}${typeof x.ist === 'number' ? T`, dieses ${zahl(x.ist)}` : x.ist === undefined ? T(', fehlt hier') : ''}`))));
+    }
     return h('div', {}, h('strong', {}, T`${platzName(id)}: ${l.filter((x) => x.gut).length} von ${l.length} Wünschen erfüllt`),
       h('ul', { class: 'mods' }, l.map((x) => h('li', { class: x.gut ? 'gesucht' : 'implizit' }, `${x.gut ? '✔' : '✘'} ${x.text}${x.min !== null ? T`, gewünscht ab ${zahl(x.min)}` : ''}${typeof x.ist === 'number' ? T`, hat ${zahl(x.ist)}` : x.ist === undefined ? T(', fehlt') : ''}`))));
   });
-  return teile.length ? h('div', { class: 'kasten' }, h('h3', {}, T`Passt es zum Plan „${c.name}“?`), teile) : null;
+  return teile.length ? h('div', { class: 'kasten' }, h('h3', {}, plaetze.some((id) => c.plaetze[id]?.da) ? T`Vergleich mit „${c.name}“` : T`Passt es zum Plan „${c.name}“?`), teile) : null;
 }
 
 function ergebnis(item) {

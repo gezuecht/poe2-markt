@@ -439,3 +439,26 @@ textarea:hover { border-color: var(--linie-hell); }
 }
 @keyframes beutefall { 0% { opacity: 0; transform: translateY(-170px) scale(.7); } 72% { opacity: 1; transform: scale(1.04, .92); } 86% { transform: translateY(-9px); } 100% { transform: none; } }
 @keyframes strahlauf { from { transform: scaleY(0); transform-origin: bottom; opacity: 0; } to { transform: scaleY(1); transform-origin: bottom; } }
+
+/* Builds aus Path of Building */
+.import { max-width: 860px; margin: 0 auto; } .importkopf { display: flex; justify-content: space-between; align-items: baseline; gap: 16px; }
+.importschritte { list-style: none; margin: 18px 0; padding: 0; display: grid; gap: 12px; } .importschritte li { display: flex; align-items: center; gap: 13px; }
+.knopfname { display: inline-block; padding: 0 8px; border: 1px solid var(--linie-hell); border-radius: 5px; background: var(--hebung2); font-weight: 600; font-size: 14px; white-space: nowrap; }
+.importfeld { display: flex; flex-wrap: wrap; gap: 10px; margin: 20px 0 10px; } .codefeld { flex: 1 1 260px; }
+.buildfund { margin: 16px 0; padding: 18px 20px; border: 1px solid #6b5530; border-radius: 12px; background: radial-gradient(90% 120% at 50% 0, #3a2c1699, transparent 70%), var(--flaeche); } .buildfund h3 { margin: 20px 0 10px; }
+.fundkopf { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 14px; margin-bottom: 14px; } .fundkopf h2 { font-size: 27px; color: var(--akzent-hell); }
+.fundreihe { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; } .fundgemme .gemmenbild { width: 46px; height: 46px; border-radius: 50%; }
+.fundstueck { display: grid; place-items: center; width: 60px; height: 70px; border: 1px solid var(--linie); border-radius: 8px; background: var(--hebung); } .fundstueck .platzbild { width: 46px; height: 56px; }
+.fundstueck.belegt-rare { border-color: #6d6534; } .luecken { margin: 14px 0 0; padding-left: 18px; }
+.fundwahl { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 10px; } .fundwahl button { display: grid; gap: 2px; text-align: left; padding: 11px 15px; }
+.wertekasten { margin-top: 18px; } .wertekasten > p { margin: 12px 0 0; }
+.werte { display: grid; grid-template-columns: minmax(230px, 1.1fr) minmax(220px, 1.3fr) minmax(210px, 1fr); gap: 16px 24px; align-items: center; }
+.schadenstafel { display: flex; align-items: center; gap: 13px; } .schadenstafel > div { display: grid; min-width: 0; } .schadenstafel .gemmenbild { width: 58px; height: 58px; border-radius: 50%; flex: none; }
+.dps { font-family: var(--zier); font-size: 34px; line-height: 1.15; color: var(--akzent-hell); }
+.kennzahlen { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 10px 14px; } .kennzahl { display: grid; } .kennzahl strong { font-size: 18px; }
+.widerstaende { display: grid; gap: 6px; } .widerstand { display: grid; grid-template-columns: 50px 1fr 48px 62px; align-items: center; gap: 8px; } .widerstand strong { text-align: right; }
+.wertbalken { height: 8px; border-radius: 4px; background: var(--hebung2); overflow: hidden; } .wertbalken i { width: 0; display: block; height: 100%; border-radius: 4px; }
+.wertbalken .feuer { background: #d8603c; } .wertbalken .kaelte { background: #4a90d9; } .wertbalken .blitz { background: #d9b83c; } .wertbalken .chaos { background: #a05ac8; }
+.buildfund .werte { grid-template-columns: 1fr 1fr; } .buildfund .kennzahlen { grid-column: 1 / -1; grid-row: 2; }
+@media (max-width: 900px) { .werte { grid-template-columns: 1fr; } }
+@media (max-width: 640px) { .buildfund .werte { grid-template-columns: 1fr; } .buildfund .kennzahlen { grid-row: auto; } }

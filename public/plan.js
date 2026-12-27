@@ -15,10 +15,22 @@ export const PLAETZE = [
 ];
 export const platzName = (id) => PLAETZE.find(([p]) => p === id)?.[1] ?? id;
 
-export const leererCharakter = () => ({ id: '', name: T('Mein Charakter'), klasse: null, aufstieg: null, level: null, plaetze: {}, fertigkeiten: [], notiz: '' });
+export const leererCharakter = () => ({ id: '', name: T('Mein Charakter'), klasse: null, aufstieg: null, level: null, plaetze: {}, fertigkeiten: [], notiz: '', werte: null });
 
 const text = (v, laenge, name) => { if (typeof v !== 'string' || v.length > laenge) throw new Error(T`Ungültige Angabe: ${name}`); return v; };
 const oderNull = (v, laenge, name) => (v === null || v === undefined || v === '' ? null : text(v, laenge, name));
+
+/** Werte, die Path of Building berechnet hat und die der Planer zeigt. */
+export const ZAHLEN = ['Life', 'EnergyShield', 'Mana', 'Spirit', 'Ward', 'Armour', 'Evasion', 'FireResist', 'ColdResist', 'LightningResist', 'ChaosResist', 'TotalEHP'];
+function pruefeWerte(w) {
+  if (!w) return null;
+  const z = (v) => (typeof v === 'number' && Number.isFinite(v) ? v : null);
+  return {
+    stand: text(w.stand ?? '', 40, T('Stand')), eigen: Boolean(w.eigen), kennung: /^[0-9a-f]{40}$/.test(w.kennung ?? '') ? w.kennung : null, dps: z(w.dps),
+    anteile: (Array.isArray(w.anteile) ? w.anteile : []).slice(0, 5).map((a) => ({ name: text(a?.name, 200, T('Fertigkeit')), dps: z(a.dps) })),
+    zahlen: Object.fromEntries(ZAHLEN.filter((n) => z(w.zahlen?.[n]) !== null).map((n) => [n, w.zahlen[n]])),
+  };
+}
 
 /** Prüft einen Charakter und gibt eine saubere Kopie zurück. */
 export const istLevel = (w) => w === null || (Number.isInteger(w) && w >= 1 && w <= 100);
@@ -31,14 +43,14 @@ export function pruefeCharakter(c) {
   const plaetze = {};
   for (const [id] of PLAETZE) {
     const p = c.plaetze?.[id];
-    if (p) plaetze[id] = { maske: pruefeMaske(p.maske), da: Boolean(p.da) };
+    if (p) plaetze[id] = { maske: pruefeMaske(p.maske), da: Boolean(p.da), ...(p.teil ? { teil: { name: oderNull(p.teil.name, 120, T('Gegenstand')), basis: oderNull(p.teil.basis, 120, T('Gegenstand')) } } : {}) };
   }
   if (!Array.isArray(c.fertigkeiten) || c.fertigkeiten.length > 15) throw new Error(T('Höchstens 15 Fertigkeiten sind möglich.'));
   const fertigkeiten = c.fertigkeiten.map((f) => {
     if (!Array.isArray(f?.helfer) || f.helfer.length > 5) throw new Error(T('Höchstens 5 Unterstützungsgemmen je Fertigkeit sind möglich.'));
     return { id: text(f.id, 200, T('Fertigkeit')), helfer: f.helfer.map((x) => text(x, 200, T('Unterstützungsgemme'))) };
   });
-  return { id: c.id, name, klasse: oderNull(c.klasse, 40, T('Klasse')), aufstieg: oderNull(c.aufstieg, 40, T('Aufstiegsklasse')), level, plaetze, fertigkeiten, notiz: text(c.notiz ?? '', 3000, T('Notiz')) };
+  return { id: c.id, name, klasse: oderNull(c.klasse, 40, T('Klasse')), aufstieg: oderNull(c.aufstieg, 40, T('Aufstiegsklasse')), level, plaetze, fertigkeiten, notiz: text(c.notiz ?? '', 3000, T('Notiz')), werte: pruefeWerte(c.werte) };
 }
 
 /** Das Unique aus der Preisliste zu einem Platz; bei mehreren Fassungen die günstigste. */
@@ -88,9 +100,9 @@ export function hinweise(c, klasse, uniques, fertigkeiten, name = (x) => x.de ??
     const u = p && uniqueZu(p.maske, uniques);
     if (!u) continue;
     if (c.level && u.stufe > c.level) l.push(T`${titel}: „${name(u)}“ geht erst ab Level ${u.stufe}.`);
-    if (klasse && u.attribute?.length && !tragbar(u, klasse)) l.push(T`${titel}: „${name(u)}“ braucht Attribute, die deine Klasse von sich aus kaum hat.`);
+    if (klasse && !p.da && u.attribute?.length && !tragbar(u, klasse)) l.push(T`${titel}: „${name(u)}“ braucht Attribute, die deine Klasse von sich aus kaum hat.`);
   }
-  if (c.plaetze.nebenhand && c.plaetze.waffe) {
+  if (c.plaetze.nebenhand && c.plaetze.waffe && !(c.plaetze.nebenhand.da && c.plaetze.waffe.da)) {
     const w = klasseVon(c.plaetze.waffe, uniques);
     const neben = klasseVon(c.plaetze.nebenhand, uniques);
     if (ZWEIHAND.includes(w) && !(w === 'Bow' && (neben === 'Quiver' || neben === null))) l.push(T('Deine Waffe ist zweihändig, prüf im Spiel, ob daneben noch Platz für die Nebenhand ist.'));

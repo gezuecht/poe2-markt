@@ -28,7 +28,10 @@ Ersatzweise startet `start.bat` die App im Browser unter http://localhost:8820 (
   Gemmenstufe. Ausrüstung passend zu allen Skills im Build, auch einzeln nach Helm, Handschuhen usw. (Vergleich nach Schlagwörtern, keine Schadensrechnung),
   beste Grundgegenstände, Levelplan und Aufstiegsklassen.
 - **Planer:** Charaktere mit Ausrüstung je Platz, Fertigkeiten und Notiz; zeigt, was die fehlenden Uniques zusammen
-  kosten, und schlägt für ein Budget Uniques für leere Plätze vor.
+  kosten, und schlägt für ein Budget Uniques für leere Plätze vor. „Aus Path of Building holen“ liest einen Build-Code (oder
+  einen Link von pobb.in) ein: Klasse, Level, Skills mit Unterstützungsgemmen, Ausrüstung und die dort berechneten Werte
+  (Schaden pro Sekunde, Leben, Widerstände). Eigene Teile gelten als vorhanden und dienen beim Item-Prüfen als Vergleich, „Besseres suchen“ sucht
+  mit ihren Werten als Untergrenze. Beim Nachbauen kommen sie mit 80 % der Werte auf den Einkaufszettel. Selbst rechnet die App keinen Schaden aus.
 - **Item prüfen:** im Spiel Strg+C auf ein Item, dann F4 (oder in der App Strg+V). Zeigt bei Uniques, Währung, Runen und
   Gemmen den üblichen Preis, bei anderen, wie gut die Werte im möglichen Bereich liegen, und sucht ähnliche Angebote. Das
   Programmfenster sieht beim Druck auf F4 nach, ob seit dem letzten Mal ein Item kopiert wurde; anderes bleibt unbeachtet.
@@ -60,7 +63,10 @@ englische, ist er veraltet und der Text bleibt ebenfalls englisch.
 
 Die interne Handels-API von GGG wird bewusst nicht benutzt, sie ist für andere Apps nicht freigegeben.
 Einzelangebote öffnet die App per Link auf der offiziellen Handelsseite. Auch die Build-Daten von poe.ninja sind für
-andere Apps gesperrt, deshalb nur ein Link dorthin. Der Aufbau kopierter Items (deutsch und englisch) ist nach der
+andere Apps gesperrt, deshalb nur ein Link dorthin.
+Builds liest die App aus dem Code, den Path of Building ausgibt (`public/pob.js`: zlib, dann XML). Selbst laden darf sie nur von pobb.in, dort ist der
+Abruf für andere Programme [ausdrücklich vorgesehen](https://github.com/Dav1dde/pasteofexile#public-api); poe.ninja und Maxroll erlauben das nicht.
+Die Charakter-Schnittstelle von GGG liefert keinen Schaden und nimmt derzeit keine neuen Programme an. Der Aufbau kopierter Items (deutsch und englisch) ist nach der
 Vorlage von Exiled Exchange 2 (MIT-Lizenz) umgesetzt.
 
 ## Neue Version herausgeben

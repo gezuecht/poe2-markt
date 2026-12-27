@@ -1,6 +1,6 @@
 {
   "name": "poe2-markt",
-  "version": "0.2.2",
+  "version": "0.2.3",
   "private": true,
   "type": "module",
   "description": "Lokale Markt-App für Path of Exile 2",

@@ -196,6 +196,19 @@ export function passendeUniques(uniques, maske, kurse) {
   });
 }
 
+/**
+ * Uniques, denen nur die gewünschten Mindestwerte fehlen, die nächsten zuerst. Die Preisliste kennt die normalen Werte,
+ * einzelne Stücke liegen darüber: Ein verderbter Dolch mit "Adds 33 to 78 Physical Damage" hat 406 statt 121 DPS.
+ */
+export function knappDaneben(uniques, maske, kurse) {
+  const m = pruefeMaske(maske);
+  const soll = Object.entries(m.werte).filter(([id, w]) => id !== 'bedarf' && !JE_STUECK.includes(id) && w.min > 0);
+  if (!soll.length) return [];
+  const werte = Object.fromEntries(Object.entries(m.werte).filter(([id]) => !soll.some(([x]) => x === id)));
+  const naehe = (i) => Math.min(...soll.map(([id, w]) => (spanneVon(i, id)?.[1] ?? 0) / w.min));
+  return (passendeUniques(uniques, { ...m, werte }, kurse) ?? []).map((i) => [naehe(i), i]).filter(([n]) => n > 0 && n < 1).sort(([a], [b]) => b - a).map(([, i]) => i);
+}
+
 /** Die genaueste Art der Suchmaske zu einer Klasse der Spieldaten. */
 export const artZuKlasse = (klasse) => Object.entries(KLASSEN).find(([, k]) => k.length === 1 && k[0] === klasse)?.[0] ?? null;
 
