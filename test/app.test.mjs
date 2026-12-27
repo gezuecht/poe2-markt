@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readdir, readFile, rm, utimes, writeFile } from 'node:fs/promises';
 import http from 'node:http';
 import { deflateSync } from 'node:zlib';
 import os from 'node:os';
@@ -21,10 +21,12 @@ import { Charaktere } from '../lib/charaktere.mjs';
 import { baueStatIndex, findeStat, gegenPlan, guete, liesItem, liesWare, liesWert, maskeZuItem, moeglich } from '../public/item.js';
 import { holeBuild } from '../lib/build.mjs';
 import { hinweise, kosten, leererCharakter, maskeFuerUnique, platzFuer, pruefeCharakter, vorschlag } from '../public/plan.js';
+import { neuesterBuild } from '../lib/pobdatei.mjs';
 import { alsSpieltext, bekannterCharakter, entpacke, istBuild, liesBuild, liesXml, maskeFuerBesseres, pobbinKennung, trageEin } from '../public/pob.js';
 import { handelsadresse, setzeHandelsnamen } from '../public/handel.js';
 import { EN, T, komma, statText, uebersetzt } from '../public/sprache.js';
 import { Lootfilter, spielordner } from '../lib/lootfilter.mjs';
+import { NeverSink, STUFEN, zerlege } from '../lib/neversink.mjs';
 import { ARTEN, DATEINAME, MARKE, STRENGEN, alsText, baueRegeln, gemmenbereiche, leereEinstellungen, pruefeEinstellungen, werte, wunschliste } from '../public/lootregeln.js';
 import { erreicht, handelslink, passt, suchtext, umgerechnet, zahl } from '../public/format.js';
 
@@ -581,47 +583,48 @@ const lootpreis = (name, preis, mehr = {}) => ({ name, preis, art: 'boerse', kat
 const LOOT = [lootpreis('Divine Orb', 1), lootpreis('Chaos Orb', 0.04), lootpreis('Exalted Orb', 0.0027), lootpreis('Scroll of Wisdom', 0.00004), lootpreis('Uncut Skill Gem (Level 19)', 0.05, { kategorie: 'UncutGems' }), lootpreis('Uncut Skill Gem (Level 18)', 0.0004, { kategorie: 'UncutGems' }), lootpreis('Uncut Skill Gem (Level 17)', 0.0005, { kategorie: 'UncutGems' }),
   lootpreis('Mageblood', 400, { art: 'item', basis: 'Utility Belt' }), lootpreis('Temporalis', 2699, { art: 'item', basis: 'Silk Robe' }), lootpreis('Cloak of Flame', 0.04, { art: 'item', basis: 'Silk Robe' }), lootpreis('Blackgleam', 0.0007, { art: 'item', basis: 'Broadhead Quiver' })];
 const lootEinstellung = (strenge, mehr = {}) => ({ ...leereEinstellungen(), strenge, ...mehr });
-const lootStil = (e, ding, mehr = {}) => werte(baueRegeln({ einstellungen: e, items: LOOT, ...mehr }), ding)?.stil ?? 'ohne Regel';
+const GRUNDLAGE = JSON.parse(await readFile(new URL('../lib/neversink.json', import.meta.url), 'utf8'));
+const LOOTBASEN = [['Azure Amulet', 'Amulet', {}], ['Bone Raiment', 'Body Armour', { schild: 40 }], ['Broadhead Quiver', 'Quiver', {}], ['Archon Crown', 'Helmet', { ruestung: 90, schild: 40 }], ['Adorned Coat', 'Body Armour', { ausweichen: 200 }]].map(([name, klasse, werte]) => ({ name, klasse, werte }));
+const lootRegeln = (mehr) => baueRegeln({ items: LOOT, grundlage: GRUNDLAGE, basen: LOOTBASEN, ...mehr });
+const lootStil = (e, ding, mehr = {}) => werte(lootRegeln({ einstellungen: e, ...mehr }), ding)?.stil ?? 'ohne Regel';
 
-test('Lootfilter: Preise, Uniques und Gemmen', () => {
-  const geld = (name, strenge = 'entspannt', gebiet = 70) => lootStil(lootEinstellung(strenge), { klasse: 'Stackable Currency', name, gebiet });
-  assert.deepEqual(['Divine Orb', 'Chaos Orb', 'Exalted Orb', 'Scroll of Wisdom', 'Neues Ding'].map((n) => geld(n)), ['jackpot', 'gut', 'normal', 'klein', 'normal'], 'Unbekanntes bleibt sichtbar');
-  assert.deepEqual(['Exalted Orb', 'Scroll of Wisdom'].map((n) => geld(n, 'streng')), ['normal', 'weg']);
-  assert.equal(geld('Scroll of Wisdom', 'streng', 30), 'klein', 'in der Kampagne verschwindet kein Material');
-  const unique = (name, strenge = 'streng', gebiet = 70) => lootStil(lootEinstellung(strenge), { klasse: 'Belts', name, seltenheit: 'Unique', gebiet });
-  assert.deepEqual(['Utility Belt', 'Silk Robe', 'Broadhead Quiver', 'Iron Ring'].map((n) => unique(n)), ['jackpot', 'wertvoll', 'weg', 'gut']);
-  assert.equal(unique('Broadhead Quiver', 'entspannt'), 'normal');
-  const gemme = (gemmenstufe, gebiet, strenge = 'streng') => lootStil(lootEinstellung(strenge), { klasse: '', name: `Uncut Skill Gem (Level ${gemmenstufe})`, gemme: gemmenstufe, gebiet });
-  assert.deepEqual([gemme(19, 70), gemme(18, 70), gemme(17, 70), gemme(16, 70), gemme(5, 20)], ['gut', 'klein', 'klein', 'normal', 'gut'], 'Gemmen werden klein, verschwinden aber nie von selbst');
-  assert.deepEqual(gemmenbereiche(LOOT, 'Skill', 'streng'), [[17, 18, 'klein'], [19, 19, 'gut']]);
+test('Lootfilter: Preise heben hervor, verstecken aber nichts', () => {
+  const geld = (name, strenge = 'entspannt', gebiet = 70, mehr = {}) => lootStil(lootEinstellung(strenge, mehr), { klasse: 'Stackable Currency', name, gebiet });
+  assert.deepEqual(['Divine Orb', 'Neues Ding'].map((n) => geld(n)), ['jackpot', 'gut'], 'Unbekanntes bleibt sichtbar');
+  assert.equal(geld('Scroll of Wisdom', 'streng'), 'weg'); assert.notEqual(geld('Scroll of Wisdom', 'entspannt', 30), 'weg');
+  assert.equal(lootStil(lootEinstellung('streng'), { klasse: 'Stackable Currency', name: 'Scroll of Wisdom', gebiet: 70 }, { items: [lootpreis('Scroll of Wisdom', 0.02)] }), 'gut', 'was etwas einbringt, bleibt trotz Strenge sichtbar');
+  const unique = (name, strenge = 'streng') => lootStil(lootEinstellung(strenge), { klasse: 'Belts', name, seltenheit: 'Unique', gebiet: 70 });
+  assert.deepEqual(['Utility Belt', 'Silk Robe', 'Broadhead Quiver', 'Iron Ring'].map((n) => unique(n)), ['jackpot', 'wertvoll', 'gut', 'normal'], 'auch Günstiges verschwindet nicht');
+  const gemme = (stufe, gebiet) => lootStil(lootEinstellung('streng'), { klasse: 'Skill Gems', name: 'Uncut Skill Gem', gemme: stufe, gebiet }, { items: [lootpreis('Uncut Skill Gem (Level 19)', 5, { kategorie: 'UncutGems' })] });
+  assert.equal(gemme(19, 70), 'jackpot'); assert.notEqual(gemme(5, 20), 'weg');
+  assert.deepEqual(gemmenbereiche(LOOT, 'Skill'), [[17, 18, 'klein'], [19, 19, 'gut']]);
 });
 
-test('Lootfilter: Ausrüstung nach Klasse und Gebiet, Wegsteine, Fläschchen', () => {
-  const druide = { haende: ['Talismans', 'Staves'], schutz: ['str', 'int'] };
-  const teil = (strenge, klasse, seltenheit, gebiet, mehr = {}) => lootStil(lootEinstellung(strenge, druide), { klasse, name: 'X', seltenheit, gebiet, ...mehr });
-  assert.deepEqual(STRENGEN.map(([s]) => teil(s, 'Talismans', 'Rare', 40)), ['fuerdich', 'fuerdich', 'fuerdich', 'fuerdich']);
-  assert.deepEqual(STRENGEN.map(([s]) => teil(s, 'Bows', 'Rare', 40)), ['normal', 'normal', 'klein', 'weg']);
-  assert.deepEqual(STRENGEN.map(([s]) => teil(s, 'Bows', 'Magic', 70)), ['klein', 'weg', 'weg', 'weg']);
+test('Lootfilter: Klasse färbt grün und räumt Fremdes weg', () => {
+  const druide = { klasse: 'Druid', haende: ['Talismans', 'Staves'], schutz: ['str', 'int'] };
+  const teil = (strenge, klasse, seltenheit, gebiet, mehr = {}, wer = druide) => lootStil(lootEinstellung(strenge, wer), { klasse, name: 'X', seltenheit, gebiet, ...mehr });
+  const jeStrenge = (...a) => STRENGEN.map(([s]) => teil(s, ...a));
+  assert.deepEqual(jeStrenge('Talismans', 'Rare', 40), ['fuerdich', 'fuerdich', 'fuerdich', 'fuerdich']);
+  assert.deepEqual(jeStrenge('Bows', 'Rare', 40), ['normal', 'normal', 'klein', 'klein']);
+  assert.deepEqual(jeStrenge('Bows', 'Magic', 40), ['normal', 'klein', 'weg', 'weg']);
+  assert.deepEqual(jeStrenge('Bows', 'Rare', 70, { stufe: 80 }).slice(2), ['weg', 'weg']);
+  assert.notEqual(teil('aufgeraeumt', 'Talismans', 'Rare', 70, { stufe: 80 }), 'weg', 'Passendes verschwindet erst bei Streng');
   assert.equal(teil('aufgeraeumt', 'Helmets', 'Rare', 40, { ruestung: 20 }), 'fuerdich');
   assert.equal(teil('aufgeraeumt', 'Helmets', 'Rare', 40, { ausweichen: 20 }), 'klein', 'Ausweichen ist nichts für den Druiden');
-  assert.equal(teil('streng', 'Rings', 'Rare', 70, { fund: 2 }), 'weg');
-  assert.equal(teil('streng', 'Bows', 'Rare', 70, { fund: 5 }), 'gut');
-  assert.equal(teil('streng', 'Bows', 'Normal', 70, { fassungen: 3 }), 'gut');
-  assert.equal(teil('streng', 'Quest Items', 'Normal', 70), 'quest');
-  assert.equal(lootStil(lootEinstellung('aufgeraeumt'), { klasse: 'Bows', name: 'X', seltenheit: 'Rare', gebiet: 70 }), 'fuerdich', 'ohne Klasse passt alles');
-  const stein = (wegstein, gebiet) => lootStil(lootEinstellung('streng'), { klasse: 'Waystones', name: 'W', wegstein, gebiet });
-  assert.deepEqual([stein(5, 69), stein(16, 80), stein(3, 69), stein(1, 75), stein(1, 60)], ['gut', 'gut', 'normal', 'weg', 'gut']);
-  const flasche = (name, gebiet) => lootStil(lootEinstellung('entspannt'), { klasse: 'Life Flasks', name: `${name} Life Flask`, seltenheit: 'Magic', gebiet });
-  assert.deepEqual([flasche('Medium', 5), flasche('Medium', 30), flasche('Ultimate', 62), flasche('Ultimate', 70), flasche('Giant', 70)], ['normal', 'weg', 'normal', 'klein', 'weg']);
+  assert.equal(teil('entspannt', 'Helmets', 'Rare', 70, { name: 'Archon Crown', stufe: 82 }), 'fuerdich', 'auch in Regeln mit Namenslisten');
+  assert.notEqual(teil('entspannt', 'Body Armours', 'Rare', 70, { name: 'Adorned Coat', ausweichen: 200, stufe: 82 }), 'fuerdich');
+  assert.equal(teil('streng', 'Bows', 'Rare', 70, { fund: 5 }), 'gut', 'hohe Stufe lohnt sich immer'); assert.equal(teil('streng', 'Bows', 'Normal', 70, { fassungen: 3 }), 'gut');
+  assert.equal(teil('streng', 'Quest Items', undefined, 70), 'gut');
+  for (const wer of [{}, { klasse: 'alle' }]) for (const s of ['alles', 'entspannt', 'aufgeraeumt']) assert.equal(teil(s, 'Bows', 'Rare', 40, {}, wer), 'normal', 'ohne Klasse ist nichts fremd und nichts grün');
 });
 
 test('Lootfilter: eigene Regeln, Einkaufszettel und Prüfung', () => {
   const e = lootEinstellung('streng', { eigene: { ':Scroll of Wisdom': 'wertvoll', 'Rare:Bone Raiment': 'weg', ':Waystone (Tier 2)': 'jackpot', ':Uncut Skill Gem (Level 3)': 'klein' } });
   assert.equal(lootStil(e, { klasse: 'Stackable Currency', name: 'Scroll of Wisdom', gebiet: 80 }), 'wertvoll');
   assert.equal(lootStil(e, { klasse: 'Body Armours', name: 'Bone Raiment', seltenheit: 'Rare', gebiet: 30 }), 'weg');
-  assert.equal(lootStil(e, { klasse: 'Body Armours', name: 'Bone Raiment', seltenheit: 'Unique', gebiet: 30 }), 'gut', 'nur die gewählte Seltenheit');
+  assert.equal(lootStil(e, { klasse: 'Body Armours', name: 'Bone Raiment', seltenheit: 'Unique', gebiet: 30 }), 'normal', 'nur die gewählte Seltenheit');
   assert.equal(lootStil(e, { klasse: 'Waystones', name: 'Waystone (Tier 2)', wegstein: 2, gebiet: 80 }), 'jackpot');
-  assert.equal(lootStil(e, { klasse: '', name: 'Uncut Skill Gem (Level 3)', gemme: 3, gebiet: 10 }), 'klein');
+  assert.equal(lootStil(e, { klasse: 'Skill Gems', name: 'Uncut Skill Gem (Level 3)', gemme: 3, gebiet: 10 }), 'klein');
   const c = { plaetze: { brust: { da: false, maske: { gegenstand: { name: 'Necromantle', typ: 'Runemastered Bone Raiment' } } }, helm: { da: true, maske: { gegenstand: { name: 'Y', typ: 'Z' } } } } };
   const wuensche = wunschliste([c], [{ key: 'k', liga: 'L' }, { key: 'k', liga: 'andere' }], 'L', [{ ...LOOT[0], key: 'k' }]);
   assert.deepEqual(wuensche, [{ name: 'Bone Raiment', unique: true }, { name: 'Divine Orb', unique: false }]);
@@ -634,43 +637,43 @@ test('Lootfilter: eigene Regeln, Einkaufszettel und Prüfung', () => {
 
 test('Lootfilter: Jede Art lässt sich einzeln umstellen', () => {
   const stil = (arten, ding, strenge = 'streng', mehr = {}) => lootStil(lootEinstellung(strenge, { arten, ...mehr }), { gebiet: 70, ...ding });
-  const probe = (art, wahl, ding, strenge) => [stil({}, ding, strenge), stil({ [art]: wahl }, ding, strenge)];
+  const probe = (art, wahl, ding, strenge) => [stil({}, ding, strenge), stil({ [art]: wahl }, ding, strenge)].map((s) => (s === 'weg' ? 'weg' : 'da'));
   const geld = (name) => ({ klasse: 'Stackable Currency', name });
-  assert.deepEqual(probe('waehrung', 'alles', geld('Scroll of Wisdom')), ['weg', 'normal']);
-  assert.deepEqual(['Divine Orb', 'Chaos Orb', 'Exalted Orb'].map((n) => stil({ waehrung: 'gutes' }, geld(n), 'alles')), ['jackpot', 'gut', 'weg']);
-  assert.equal(stil({ waehrung: 'gutes' }, geld('Neues Ding')), 'normal', 'ohne bekannten Preis bleibt alles sichtbar');
-  const gemme = (g, gebiet) => ({ klasse: '', name: `Uncut Skill Gem (Level ${g})`, gemme: g, gebiet });
-  assert.deepEqual([...probe('gemme', 'gutes', gemme(17, 70)), ...probe('gemme', 'alles', gemme(17, 70)), stil({ gemme: 'gutes' }, gemme(5, 20))], ['klein', 'weg', 'klein', 'normal', 'gut']);
-  assert.equal(stil({ gemme: 'gutes' }, { klasse: '', name: 'Uncut Support Gem (Level 1)', gebiet: 20 }), 'normal');
-  assert.deepEqual(probe('unique', 'gutes', { klasse: 'Quivers', name: 'Broadhead Quiver', seltenheit: 'Unique' }, 'alles'), ['normal', 'weg']);
-  assert.deepEqual(probe('unique', 'alles', { klasse: 'Quivers', name: 'Broadhead Quiver', seltenheit: 'Unique' }), ['weg', 'normal']);
-  assert.deepEqual(probe('juwel', 'gutes', { klasse: 'Jewels', name: 'Ruby', seltenheit: 'Magic' }, 'entspannt'), ['normal', 'weg']);
-  assert.deepEqual(probe('phiole', 'nichts', { klasse: 'Life Flasks', name: 'Ultimate Life Flask', seltenheit: 'Magic', gebiet: 62 }), ['normal', 'weg']);
-  assert.deepEqual(probe('gold', 'nichts', { klasse: 'Gold', name: 'Gold', stapel: 5000 }), ['normal', 'weg']);
+  assert.deepEqual(probe('waehrung', 'alles', geld('Scroll of Wisdom')), ['weg', 'da']); assert.deepEqual(probe('waehrung', 'gutes', geld('Scroll of Wisdom'), 'entspannt'), ['da', 'weg']);
+  assert.deepEqual(['Divine Orb', 'Chaos Orb'].map((n) => stil({ waehrung: 'gutes' }, geld(n), 'alles') !== 'weg'), [true, true]);
+  const gemme = (g, gebiet) => ({ klasse: 'Skill Gems', name: 'Uncut Skill Gem', gemme: g, gebiet });
+  assert.deepEqual([...probe('gemme', 'gutes', gemme(9, 70)), ...probe('gemme', 'gutes', gemme(5, 20))], ['da', 'weg', 'da', 'da'], 'in der Kampagne bleiben Gemmen immer sichtbar');
+  const koecher = { klasse: 'Quivers', name: 'Broadhead Quiver', seltenheit: 'Unique' };
+  assert.deepEqual([...probe('unique', 'gutes', koecher, 'alles'), ...probe('unique', 'alles', koecher)], ['da', 'weg', 'da', 'da']);
+  assert.deepEqual(probe('juwel', 'gutes', { klasse: 'Jewels', name: 'Ruby', seltenheit: 'Magic' }, 'entspannt'), ['da', 'weg']);
+  assert.deepEqual(probe('phiole', 'nichts', { klasse: 'Life Flasks', name: 'Ultimate Life Flask', seltenheit: 'Magic', gebiet: 62 }), ['da', 'weg']);
+  assert.deepEqual(probe('phiole', 'alles', { klasse: 'Life Flasks', name: 'Medium Life Flask', seltenheit: 'Magic', gebiet: 40 }), ['weg', 'da']);
   const bogen = { klasse: 'Bows', name: 'X', seltenheit: 'Rare', fund: 5 };
-  assert.deepEqual([stil({ selten: 'passend' }, bogen, 'alles', { haende: ['Wands'] }), stil({ selten: 'passend' }, bogen, 'streng', { haende: ['Bows'] })], ['weg', 'fuerdich']);
-  assert.deepEqual([stil({ einfach: 'nichts' }, { ...bogen, seltenheit: 'Normal' }, 'alles'), stil({ einfach: 'nichts' }, { ...bogen, seltenheit: 'Normal', fassungen: 3 })], ['weg', 'gut'], 'Außergewöhnliches bleibt');
+  assert.deepEqual([stil({ selten: 'passend' }, bogen, 'alles', { haende: ['Wands'] }), stil({ selten: 'passend' }, bogen, 'streng', { haende: ['Bows'] })], ['weg', 'gut']);
+  for (const gebiet of [40, 70]) for (const [art, seltenheit] of [['selten', 'Rare'], ['magisch', 'Magic'], ['einfach', 'Normal']]) assert.equal(stil({ [art]: 'alles' }, { klasse: 'Bows', name: 'X', seltenheit, gebiet, stufe: 80 }), 'normal', `${art} ${gebiet}`);
+  for (const gebiet of [40, 70]) assert.equal(stil({ einfach: 'nichts' }, { klasse: 'Bows', name: 'X', seltenheit: 'Normal', gebiet }, 'alles'), 'weg');
+  assert.equal(stil({ einfach: 'nichts' }, { ...bogen, seltenheit: 'Normal', fassungen: 3 }), 'gut', 'Außergewöhnliches bleibt');
   assert.equal(stil({ waehrung: 'gutes' }, geld('Scroll of Wisdom'), 'streng', { eigene: { ':Scroll of Wisdom': 'klein' } }), 'klein', 'die eigene Regel geht vor');
   assert.deepEqual(['frueh', 'normal', 'spaet'].map((ab) => stil({}, geld('Chaos Orb'), 'entspannt', { ab })), ['wertvoll', 'gut', 'gut']);
   for (const [id, , moeglich] of ARTEN) for (const w of moeglich) assert.deepEqual(pruefeEinstellungen(lootEinstellung('streng', { arten: { [id]: w } })).arten, { [id]: w });
-  for (const falsch of [{ arten: { gold: 'gutes' } }, { arten: { x: 'alles' } }, { ab: 'x' }, { groesse: 1 }, { karte: 'ja' }]) assert.throws(() => pruefeEinstellungen({ ...leereEinstellungen(), ...falsch }), /Lootfilter/);
+  for (const falsch of [{ arten: { gemme: 'nichts' } }, { arten: { x: 'alles' } }, { ab: 'x' }, { groesse: 1 }, { karte: 'ja' }]) assert.throws(() => pruefeEinstellungen({ ...leereEinstellungen(), ...falsch }), /Lootfilter/);
   const { arten, ab, groesse, strahlen, karte, ...alt } = leereEinstellungen();
   assert.deepEqual(pruefeEinstellungen(alt), leereEinstellungen(), 'Einstellungen aus älteren Fassungen gelten weiter');
-  const text = (mehr) => alsText(baueRegeln({ einstellungen: lootEinstellung('streng', mehr), items: LOOT }), lootEinstellung('streng', mehr));
+  const text = (mehr) => alsText(lootRegeln({ einstellungen: lootEinstellung('streng', mehr) }), lootEinstellung('streng', mehr));
   assert.match(text({}), /PlayEffect[^]*MinimapIcon/); assert.doesNotMatch(text({ strahlen: false }), /PlayEffect/); assert.doesNotMatch(text({ karte: false }), /MinimapIcon/);
   const groessen = (g) => new Set([...text({ groesse: g }).matchAll(/SetFontSize (\d+)/g)].map(([, n]) => Number(n)));
-  assert.ok(Math.max(...groessen('gross')) <= 45 && Math.min(...groessen('klein')) >= 18); assert.ok(groessen('gross').has(38) && !groessen('normal').has(27));
+  assert.ok(Math.max(...groessen('gross')) <= 45 && Math.min(...groessen('klein')) >= 18); assert.notDeepEqual(groessen('gross'), groessen('normal'));
 });
 
 test('Lootfilter: Text versteht das Spiel, unbekannte Namen fehlen', () => {
   const e = lootEinstellung('streng', { eigene: { ':Gibt es nicht': 'gut' } });
-  const regeln = baueRegeln({ einstellungen: e, items: [...LOOT, lootpreis('Alter "Name"', 3)], wuensche: [{ name: 'Weg damit', unique: true }], kennt: (n) => !['Chaos Orb', 'Gibt es nicht', 'Weg damit'].includes(n) });
+  const regeln = lootRegeln({ einstellungen: e, items: [...LOOT, lootpreis('Alter "Name"', 3)], wuensche: [{ name: 'Weg damit', unique: true }], kennt: (n) => !['Chaos Orb', 'Gibt es nicht', 'Weg damit'].includes(n) });
   const text = alsText(regeln, { ton: 'leise', kopf: ['Test'] });
   assert.ok(text.startsWith(MARKE));
-  assert.doesNotMatch(text, /Chaos Orb|Gibt es nicht|Weg damit|Alter/);
+  assert.doesNotMatch(text, /Gibt es nicht|Weg damit|Alter /);
   assert.match(text, /Show\r\n\tBaseType == "Divine Orb"\r\n\tSetFontSize 45\r\n\tSetTextColor 140 15 0 255\r\n(\t.*\r\n)*\tPlayAlertSound 6 80\r\n\tPlayEffect Red\r\n\tMinimapIcon 0 Red Star\r\n/);
-  assert.match(text, /Hide\r\n\tBaseType == "Scroll of Wisdom"\r\n/);
-  const erlaubt = /^(#.*|Show|Hide|\t(Class ==( "[A-Za-z ]+")+|BaseType( ==)?( "[^"]+")+|Rarity (Normal|Magic|Rare|Unique)|(AreaLevel|ItemLevel|StackSize|GemLevel|WaystoneTier|Sockets|Quality|UnidentifiedItemTier|BaseArmour|BaseEvasion|BaseEnergyShield)( [<>]=)? \d+|SetFontSize \d+|Set(Text|Border|Background)Color( \d+){4}|PlayAlertSound \d+ \d+|PlayEffect [A-Z][a-z]+( Temp)?|MinimapIcon [012] [A-Z][a-z]+ [A-Z][a-z]+)|)$/;
+  // Alles, was laut https://www.pathofexile.com/item-filter/about erlaubt ist und bei uns vorkommt
+  const erlaubt = /^(#.*|(Show|Hide)( # .*)?|\t(Continue|DisableDropSound True|(Class|BaseType)( ==)?( "[^"]+")+|Rarity( [<>]=?)?( (Normal|Magic|Rare|Unique))+|(Corrupted|Mirrored|Identified|TwiceCorrupted|AnyEnchantment|AlwaysShow|HasVaalUniqueMod|IsVaalUnique) (True|False)|HasExplicitMod .+|(AreaLevel|ItemLevel|DropLevel|StackSize|GemLevel|WaystoneTier|Sockets|Quality|UnidentifiedItemTier|BaseArmour|BaseEvasion|BaseEnergyShield|Width|Height)( [<>]=?)? \d+|SetFontSize \d+|Set(Text|Border|Background)Color( \d+){3,4}|PlayAlertSound \d+ \d+|PlayEffect [A-Z][a-z]+( Temp)?|MinimapIcon [012] [A-Z][a-z]+ [A-Z][A-Za-z]+)|)$/;
   for (const z of text.split('\r\n')) assert.match(z, erlaubt);
   assert.doesNotMatch(alsText(regeln, { ton: 'aus' }), /PlayAlertSound/);
 });
@@ -866,4 +869,50 @@ test('Path of Building: Abruf nur von pobb.in', async () => {
   await assert.rejects(holeBuild('https://pobb.in/abcd12', abruf(new Response('', { status: 404 }))), /nicht \(mehr\)/);
   await assert.rejects(holeBuild('https://pobb.in/abcd12', abruf(new Response('<html>'))), /antwortet gerade nicht/);
   assert.deepEqual([...new Set(gefragt)], ['https://pobb.in/abcd12/raw']);
+});
+
+test('Path of Building: der zuletzt gespeicherte Build kommt aus der Datei', async () => {
+  const ordner = await mkdtemp(path.join(os.tmpdir(), 'poe2-pob-'));
+  try {
+    const env = { POE2_MARKT_DOKUMENTE: ordner };
+    assert.equal(await neuesterBuild(0, env), null, 'ohne Path of Building');
+    const builds = path.join(ordner, 'Path of Building (PoE2)', 'Builds');
+    const lege = async (name, inhalt, zeit) => { await writeFile(path.join(builds, name), inhalt); await utimes(path.join(builds, name), zeit, zeit); };
+    await mkdir(path.join(builds, 'Liga'), { recursive: true });
+    await writeFile(path.join(ordner, 'Path of Building (PoE2)', 'Settings.xml'), '<PathOfBuilding2><Accounts token="geheim"/></PathOfBuilding2>');
+    assert.equal(await neuesterBuild(0, env), null, 'die Einstellungen sind kein Build');
+    await lege('Alt.xml', POB, 1000); await lege(path.join('Liga', 'Mein Druide.xml'), `${POB}\n`, 2000); await lege('~~temp~~.xml', POB, 3000); await lege('Notiz.txt', 'x', 4000);
+    assert.deepEqual(await neuesterBuild(null, env), { datei: path.join('Liga', 'Mein Druide.xml'), name: 'Mein Druide', stand: 2_000_000 });
+    assert.equal((await neuesterBuild(1_999_999, env)).xml, `${POB}\n`);
+    assert.equal('xml' in await neuesterBuild(2_000_000, env), false, 'schon bekannt');
+    await lege('Alt.xml', POB.slice(0, -20), 5000);
+    assert.equal('xml' in await neuesterBuild(0, env), false, 'halb geschrieben');
+  } finally { await rm(ordner, { recursive: true, force: true }); }
+});
+
+test('Lootfilter: Gold ist immer zu sehen, egal was eingestellt ist', () => {
+  const gold = { klasse: 'Gold', name: 'Gold' };
+  for (const [s] of STRENGEN) for (const mehr of [{}, { arten: { gold: 'nichts' } }, { arten: { waehrung: 'gutes' } }, { eigene: { ':Gold': 'weg' } }]) {
+    const e = pruefeEinstellungen(lootEinstellung(s, mehr)); const regeln = lootRegeln({ einstellungen: e });
+    assert.equal(alsText(regeln, e).split('\r\n\r\n').filter((r) => r.includes('"Gold"')).length, 1, 'nur unsere eigene Regel nennt Gold');
+    for (const stapel of [1, 50, 5000]) for (const gebiet of [1, 40, 80]) assert.equal(werte(regeln, { ...gold, stapel, gebiet }).stil, 'normal', `${s} ${JSON.stringify(mehr)} ${stapel}`);
+  }
+  assert.deepEqual([pruefeEinstellungen(lootEinstellung('alles', { arten: { gold: 'nichts' }, eigene: { ':Gold': 'weg' } }))].map((x) => [x.arten, x.eigene]), [[{}, {}]]);
+  assert.ok(!ARTEN.some(([id]) => id === 'gold'));
+  assert.match(alsText(lootRegeln({ einstellungen: lootEinstellung('streng'), items: [] })).split('\r\n\r\n')[1], /^# [^\r]*\r\nShow\r\n\tBaseType == "Gold"\r\n/, 'steht als erste Regel in der Datei');
+});
+
+test('NeverSink: Der mitgelieferte Filter taugt, neue Fassungen werden geprüft', async (t) => {
+  const bau = (version, aendere = (z) => z) => STUFEN.map((stufe, nr) => aendere([`# VERSION:  ${version}`, `# TYPE:     ${stufe}`, '', ...GRUNDLAGE.regeln.flatMap((r) => { const raus = r.je[nr] === '-' ? '#' : ''; return [`${raus}${r.je[nr] === 'H' ? 'Hide' : 'Show'} # $type->${r.typ} $tier->${r.rang}`, ...(r.zeilen[r.welche?.[nr] ?? 0] ?? []).map((z) => `${raus}\t${z}`), '']; })].join('\r\n'), nr));
+  const nochmal = zerlege(bau(GRUNDLAGE.version));
+  assert.deepEqual(nochmal, GRUNDLAGE, 'zerlegen und zusammensetzen ergibt dasselbe');
+  for (const [was, falsch] of [['Stufe fehlt', bau('9').slice(1)], ['Anker fehlt', bau('9', (x) => x.replaceAll('$tier->raresendgame', '$tier->anders'))], ['ungleiche Stufen', bau('9', (x, nr) => (nr ? x : x.replace('$tier->anyrare', '$tier->neu')))], ['lädt Dateien nach', bau('9', (x) => x.replace('\tContinue', '\tImport "x.filter"'))], ['kein Filter', STUFEN.map(() => '<html>')]]) assert.throws(() => zerlege(falsch), /NeverSink/, was);
+  const daten = await ordner(t); let texte = bau('99.0.0'); const gefragt = [];
+  const abruf = async (url) => { gefragt.push(url); const nr = STUFEN.findIndex((s) => url.includes(encodeURIComponent(s))); return { ok: true, text: async () => texte[nr] }; };
+  const n = new NeverSink(daten, { abruf });
+  assert.equal((await n.stand()).version, GRUNDLAGE.version, 'sofort die mitgelieferte Fassung'); await n.lauf;
+  assert.equal((await n.stand()).version, '99.0.0'); assert.equal(gefragt.length, STUFEN.length); await n.lauf; assert.equal(gefragt.length, STUFEN.length, 'höchstens einmal am Tag');
+  const spaeter = new NeverSink(daten, { abruf: async () => { throw new Error('kein Netz'); } }); assert.equal((await spaeter.stand()).version, '99.0.0', 'bleibt nach dem Neustart'); await spaeter.lauf;
+  texte = bau('100.0.0', (x) => x.replaceAll('$tier->raresendgame', '$tier->anders'));
+  const kaputt = new NeverSink(daten, { abruf }); await kaputt.stand(); await kaputt.lauf; assert.equal((await kaputt.stand()).version, '99.0.0', 'Unverständliches wird nicht übernommen');
 });

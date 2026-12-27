@@ -1,5 +1,5 @@
 // Charakter-Planer: Ausrüstung, Fertigkeiten, Kosten.
-import { importteil, wertetafel } from './builds.js';
+import { holeGespeicherten, importteil, wertetafel } from './builds.js';
 import { holeKlassen, holeWissen } from './daten.js';
 import { $, api, h, liesZahl, melde, nachKlick, speicher, toast } from './dom.js';
 import { namen } from './format.js';
@@ -109,6 +109,24 @@ export const schalteHelfer = (f, helfer, klasse = null) => nacheinander(async ()
 
 /** Öffnet „Build holen“, auf Wunsch gleich mit einem eingefügten Code oder Link. */
 export function oeffneImport(eingang = null) { ui.import = { eingang }; }
+const programm = window.chrome?.webview; // nur im eigenen Programmfenster: kann Path of Building öffnen
+const oeffnePob = () => { oeffneImport(); programm?.postMessage('pob:oeffnen'); zeichneNeu(); };
+export function pobFehlt() { if (ui.import) { ui.import.fehlt = true; zeichneNeu(); } }
+/** Derselbe Charakter aus derselben Datei wie beim letzten Mal: Dann braucht es keine Rückfrage. */
+const istDerselbe = (c, build) => Boolean(c?.werte?.eigen && c.werte.kennung && c.werte.kennung === build.kennung && c.werte.datei === build.datei);
+/** Ein in Path of Building gespeicherter Build ist da, während der Bereich offen ist. */
+function nimmGespeicherten(build) {
+  programm?.postMessage('pob:da');
+  Object.assign(ui.import, { build, fehler: '' });
+  if (istDerselbe(bekannterCharakter(liste, build), build)) uebernimmBuild(build, 'auffrischen'); else zeichneNeu();
+}
+/** Kommt man in die App zurück und hat den offenen Charakter inzwischen neu gespeichert, frischt sie ihn auf. */
+export async function frischeAuf() {
+  const c = aktiverCharakter();
+  if (!lage || !daten || ui.import || !c?.werte?.eigen || !c.werte.datei) return;
+  const { build } = await holeGespeicherten(Date.parse(c.werte.stand) || 0).catch(() => ({}));
+  if (build && !ui.import && aktiverCharakter()?.id === c.id && istDerselbe(c, build)) uebernimmBuild(build, 'auffrischen');
+}
 /** Legt den gelesenen Build als Charakter an oder frischt den vorhandenen auf. "art": eigen, auffrischen, nachbauen. */
 const uebernimmBuild = (build, art) => nacheinander(async () => {
   const k = daten.klassen.find((x) => x.id === build.klasse);
@@ -121,10 +139,11 @@ const uebernimmBuild = (build, art) => nacheinander(async () => {
   const c = trageEin(alt ?? neu({ name, klasse: null, level: null }), build, { eigen: art !== 'nachbauen', uniques: lage.uniques, stand: new Date().toISOString() });
   if (!(await sichere(c))) return;
   aktiviere(c);
+  const offen = Boolean(ui.import);
   ui.import = null;
   toast(alt ? T`„${c.name}“ ist auf dem neuesten Stand.` : T`„${c.name}“ ist im Planer.`);
   zeichneNeu();
-  $('inhalt').scrollTop = 0;
+  if (offen) $('inhalt').scrollTop = 0;
 });
 
 const alleFertigkeiten = () => [...daten.fertigkeiten, ...daten.klassen.flatMap((k) => k.vonSelbst)];
@@ -214,8 +233,8 @@ function werteteil(c) {
   if (!c.werte) return null;
   const stand = new Date(c.werte.stand);
   return h('section', { class: 'kasten wertekasten' }, wertetafel(c.werte, alleFertigkeiten(), lage),
-    h('p', { class: 'leise klein' }, Number.isNaN(stand.getTime()) ? null : T`Berechnet von Path of Building, eingelesen am ${stand.toLocaleDateString(GEBIET)}.`, ' ', c.werte.eigen ? T('Hast du etwas gewechselt, hol dir dort einen neuen Code.') : T('Das sind die Werte des Vorbilds.'), ' ',
-      h('button', { type: 'button', class: 'leiser', onclick: () => { oeffneImport(); zeichneNeu(); } }, T('Neuen Code einfügen'))));
+    h('p', { class: 'leise klein' }, Number.isNaN(stand.getTime()) ? null : T`Berechnet von Path of Building, eingelesen am ${stand.toLocaleDateString(GEBIET)}.`, ' ', c.werte.eigen ? T('Hast du etwas gewechselt, klick dort noch einmal auf „Items and Skills“ und speicher. Der Rest geht von selbst.') : T('Das sind die Werte des Vorbilds.'), ' ',
+      h('button', { type: 'button', class: 'leiser', onclick: programm && c.werte.eigen ? oeffnePob : () => { oeffneImport(); zeichneNeu(); } }, c.werte.eigen ? T('Auffrischen') : T('Neu holen'))));
 }
 
 const schritt = (nr, titel, text, ...inhalt) => h('section', { class: 'schritt', id: `schritt-${nr}` }, h('h2', {}, h('span', { class: 'nummer', 'aria-hidden': 'true' }, nr), titel), h('p', { class: 'leise' }, text), ...inhalt);
@@ -242,9 +261,11 @@ export async function zeichnePlaner(neueLage) {
     ziel.replaceChildren(h('p', { class: 'leer' }, T('Planer wird geladen …')));
     try { const [d, w] = await Promise.all([holeKlassen(), holeWissen()]); basen = w.basen; daten = d; } catch (e) { ziel.replaceChildren(h('p', { class: 'warnung' }, T`Spieldaten nicht geladen: ${e.message}`), h('button', { class: 'drehen', onclick: zeichneNeu }, T('Nochmal versuchen'))); return; }
     if (!lage.istOffen('planer')) return;
+    frischeAuf();
   }
-  if (ui.import) {
-    ziel.replaceChildren(h('section', { class: 'seite' }, importteil(ui.import, { daten, basen, lage, neu: zeichneNeu, zu: () => { ui.import = null; zeichneNeu(); }, fruehere: (b) => bekannterCharakter(liste, b), nimm: (art) => uebernimmBuild(ui.import.build, art) })));
+  const stand = ui.import;
+  if (stand) {
+    ziel.replaceChildren(h('section', { class: 'seite' }, importteil(stand, { programm, offen: () => ui.import === stand, fertig: nimmGespeicherten, daten, basen, lage, neu: zeichneNeu, zu: () => { ui.import = null; zeichneNeu(); }, fruehere: (b) => bekannterCharakter(liste, b), nimm: (art) => uebernimmBuild(stand.build, art) })));
     return;
   }
   const holen = () => { oeffneImport(); zeichneNeu(); };

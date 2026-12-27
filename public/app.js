@@ -6,7 +6,7 @@ import { KOMBI, richteGamepadEin, zeigeKombi } from './gamepad.js';
 import { zeichneKlasse } from './klasse.js';
 import { zeichneLootfilter } from './lootfilter.js';
 import { zeichneNachschlagen } from './nachschlagen.js';
-import { aktiverCharakter, charakterFuer, ladeCharaktere, lege, oeffneImport, planeFertigkeit, planeUnique, schalteFertigkeit, schalteHelfer, zeichnePlaner } from './planer.js';
+import { aktiverCharakter, charakterFuer, frischeAuf, ladeCharaktere, lege, oeffneImport, planeFertigkeit, planeUnique, pobFehlt, schalteFertigkeit, schalteHelfer, zeichnePlaner } from './planer.js';
 import { istBuild } from './pob.js';
 import { istItemtext, pruefeText, zeichnePruefer } from './pruefer.js';
 import { ladeSuchen, zeichneSuchmaske } from './suchmaske.js';
@@ -369,6 +369,7 @@ document.addEventListener('paste', async (e) => {
   e.preventDefault();
   await pruefeKopiertes(text);
 });
+addEventListener('focus', () => { if (z.katalog) frischeAuf(); });
 // Die Einstellungen klappen zu, sobald man woanders hinklickt.
 document.addEventListener('pointerdown', (e) => { if (!$('einstellungen').contains(e.target)) $('einstellungen').open = false; });
 $('einheit').value = z.einheit;
@@ -396,6 +397,7 @@ if (programm) {
   $('taste').addEventListener('change', (e) => programm.postMessage(`taste:${e.target.value}`));
   programm.addEventListener('message', ({ data }) => {
     if (data.startsWith('item:')) { pruefeKopiertes(data.slice(5)); return; }
+    if (data === 'pob:fehlt') { pobFehlt(); return; }
     const [art, taste, belegt] = data.split(':');
     if (art === 'gamepad') { $('gamepad').value = taste; zeigeKombi(taste); z.kombi = KOMBI[taste]; if (z.katalog && z.ansicht === 'pruefer') zeichne(); }
     if (art === 'mitspiel') startzeile = data.slice(9);

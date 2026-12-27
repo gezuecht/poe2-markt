@@ -40,9 +40,12 @@ export async function liesEingabe(text) {
   const link = pobbinKennung(t);
   if (!link && /^(?:https?:\/\/|www\.|[\w-]+\.(?:gg|ninja|tw|com|codes|co)\/)/i.test(t)) throw new Error(T('Links gehen nur von pobb.in, andere Seiten erlauben das Laden nicht. Öffne den Build dort in Path of Building und kopier hier den Code hinein.'));
   const { code } = link ? await api(`/api/build?${new URLSearchParams({ link: t })}`) : { code: t };
-  const [xml, daten, wissen, index] = await Promise.all([entpacke(code), holeKlassen(), holeWissen(), holeStatIndex()]);
+  return ausXml(await entpacke(code));
+}
+async function ausXml(xml) {
+  const [daten, wissen, index] = await Promise.all([holeKlassen(), holeWissen(), holeStatIndex()]);
   const build = liesBuild(xml, daten, wissen, index);
-  if (istLeererBuild(build)) throw new Error(T('Dieser Build ist noch leer. Lade zuerst deinen Charakter in Path of Building (Schritt 2) und klick danach noch einmal auf „Generate“ und „Copy“.'));
+  if (istLeererBuild(build)) throw new Error(T('Dieser Build ist noch leer. Lade zuerst deinen Charakter in Path of Building (Schritt 2) und speicher ihn danach noch einmal.'));
   return build;
 }
 
@@ -85,34 +88,71 @@ function vorschau(build, { daten, basen, lage, bekannter, nimm }) {
       h('button', { type: 'button', class: 'drehen', onclick: () => nimm('nachbauen') }, h('strong', {}, T('Den will ich nachbauen')), h('span', { class: 'klein' }, T('Die Ausrüstung kommt auf den Einkaufszettel')))));
 }
 
+/** Holt einen gespeicherten Build, wenn er neuer ist als "seit". Sonst kommen nur Name und Zeit der neuesten Datei. */
+export async function holeGespeicherten(seit) {
+  const d = await api(`/api/pobdatei${seit === null ? '' : `?seit=${seit}`}`);
+  if (!d?.xml) return { info: d, build: null };
+  return { info: d, build: { ...(await ausXml(d.xml)), datei: d.datei } };
+}
+
+/** Solange der Bereich offen ist: Wird in Path of Building gespeichert, kommt der Build von selbst herein. */
+async function warteAufDatei(stand, { neu, offen, fertig, programm }) {
+  if (stand.wartet) return;
+  stand.wartet = true;
+  while (offen()) {
+    if (!stand.build && !stand.laedt && document.querySelector('.import')) {
+      const erstes = stand.seit === undefined;
+      try {
+        const { info, build } = await holeGespeicherten(erstes ? null : stand.seit);
+        if (!offen()) return;
+        if (erstes) { stand.seit = info?.stand ?? 0; if (info) { stand.letzter = info; neu(); } }
+        if (build && !stand.build && !stand.laedt) { Object.assign(stand, { seit: info.stand, letzter: info }); fertig(build); }
+      } catch (e) {
+        // Ein unbrauchbarer Build ist eine Meldung wert, ein kurzer Aussetzer nicht. Beim nächsten Speichern geht es weiter.
+        const info = erstes ? null : await holeInfo();
+        if (info && info.stand > stand.seit) { Object.assign(stand, { seit: info.stand, letzter: info, fehler: e.message }); programm?.postMessage('pob:hin'); neu(); }
+      }
+    }
+    await new Promise((r) => { setTimeout(r, 1500); });
+  }
+}
+const holeInfo = () => api('/api/pobdatei').catch(() => null);
+
 /** Der ganze Bereich „Build holen“. "stand" merkt sich Eingabe, Fehler und den gelesenen Build zwischen zwei Zeichnungen. */
 export function importteil(stand, umfeld) {
-  const { neu, zu, fruehere } = umfeld;
-  const lies = async (text) => {
+  const { neu, zu, fruehere, programm } = umfeld;
+  const lade = async (hole) => {
     if (stand.laedt) return;
     Object.assign(stand, { laedt: true, fehler: '', build: null }); neu();
-    try { stand.build = await liesEingabe(text); } catch (e) { stand.fehler = e.message; }
+    try { stand.build = await hole(); } catch (e) { stand.fehler = e.message; }
     stand.laedt = false; neu();
   };
+  const lies = (text) => lade(() => liesEingabe(text));
   const ausAblage = async () => {
     let t = '';
     try { t = await navigator.clipboard.readText(); } catch { toast(T('Der Browser gibt die Zwischenablage nicht frei. Klick in das Feld und drück Strg+V.')); return; }
     lies(t);
   };
   if (stand.eingang) { const t = stand.eingang; stand.eingang = null; queueMicrotask(() => lies(t)); }
+  warteAufDatei(stand, umfeld);
   const feld = h('input', { type: 'text', class: 'codefeld', placeholder: T('Code oder Link von pobb.in hier einfügen'), 'aria-label': T('Code oder Link'), autocomplete: 'off', spellcheck: 'false',
     onpaste: (e) => { e.preventDefault(); e.stopPropagation(); lies(e.clipboardData.getData('text')); }, onchange: (e) => { if (e.target.value.trim()) lies(e.target.value); } });
+  const herunterladen = () => h('a', { href: 'https://pathofbuilding.community', target: '_blank', rel: 'noopener noreferrer' }, T('Path of Building herunterladen ↗'));
   return h('section', { class: 'import' },
     h('div', { class: 'importkopf' }, h('h2', {}, T('Charakter aus Path of Building holen')), h('button', { type: 'button', class: 'leiser', onclick: zu }, T('Abbrechen'))),
     stand.build ? vorschau(stand.build, { ...umfeld, bekannter: fruehere(stand.build) }) : [
-      h('p', { class: 'leise' }, T('Path of Building ist ein kostenloses Programm, das deinen Charakter mit deiner Anmeldung vom Spiel lädt und den Schaden ausrechnet. Von dort kommt alles mit einem Code hierher.')),
+      h('p', { class: 'leise' }, T('Path of Building ist ein kostenloses Programm, das deinen Charakter mit deiner Anmeldung vom Spiel lädt und den Schaden ausrechnet. Sobald du dort speicherst, holt sich die App alles von selbst.')),
+      programm ? h('div', { class: 'importfeld' }, h('button', { type: 'button', class: 'haupt', onclick: () => { stand.fehlt = false; programm.postMessage('pob:oeffnen'); } }, T('Path of Building öffnen'))) : null,
+      stand.fehlt ? h('p', { class: 'warnung' }, T('Die App findet Path of Building (für PoE 2) auf diesem PC nicht. Ist es installiert, öffne es selbst, der Rest geht trotzdem.'), ' ', herunterladen()) : null,
       h('ol', { class: 'importschritte' },
-        zeile(1, T('In Path of Building (für PoE 2) auf'), ' ', taste('Import/Export Build'), ' ', T('klicken, bei'), ' ', taste('Authorize with Path of Exile'), ' ', T('anmelden und dann auf'), ' ', taste('Start'), ' ', T('klicken.')),
+        zeile(1, T('In Path of Building auf'), ' ', taste('Import/Export Build'), ' ', T('klicken. Beim ersten Mal unter'), ' ', taste('Authorize with Path of Exile'), ' ', T('anmelden. Dann auf'), ' ', taste('Start'), ' ', T('klicken.')),
         zeile(2, T('Deinen Charakter auswählen. Dann erst auf'), ' ', taste('Passive Tree and Jewels'), ' ', T('und danach auf'), ' ', taste('Items and Skills'), ' ', T('klicken.')),
-        zeile(3, T('Darunter auf'), ' ', taste('Generate'), ' ', T('und dann auf'), ' ', taste('Copy'), ' ', T('klicken.')),
-        zeile(4, T('Hier einfügen. Fertig.'))),
-      h('div', { class: 'importfeld' }, h('button', { type: 'button', class: 'haupt', disabled: Boolean(stand.laedt), onclick: ausAblage }, stand.laedt ? T('Wird gelesen …') : T('Aus Zwischenablage einfügen')), feld),
+        zeile(3, T('Oben links auf'), ' ', taste('Save'), ' ', T('klicken und beim ersten Mal einen Namen eintippen. Fertig, der Rest geht von selbst.'))),
       stand.fehler ? h('p', { class: 'warnung' }, stand.fehler) : null,
-      h('p', { class: 'leise klein' }, T('Das geht auch mit Builds aus Guides, wenn dort ein Code für Path of Building oder ein Link von pobb.in steht.'), ' ', h('a', { href: 'https://pathofbuilding.community', target: '_blank', rel: 'noopener noreferrer' }, T('Path of Building herunterladen ↗')))],
-    stand.build ? h('button', { type: 'button', class: 'leiser', onclick: () => { stand.build = null; neu(); } }, T('Anderen Code einfügen')) : null);
+      h('p', { class: 'horcht', role: 'status' }, h('span', { class: 'puls', 'aria-hidden': 'true' }), stand.laedt ? T('Wird gelesen …') : T('Wartet, bis du in Path of Building speicherst …')),
+      stand.letzter ? h('p', {}, h('button', { type: 'button', class: 'drehen gespeichert', disabled: Boolean(stand.laedt), onclick: () => lade(async () => (await holeGespeicherten(0)).build) }, h('strong', {}, T`„${stand.letzter.name}“ nehmen`), h('span', { class: 'klein' }, T`gespeichert am ${new Date(stand.letzter.stand).toLocaleString(GEBIET, { dateStyle: 'short', timeStyle: 'short' })}`))) : null,
+      h('h3', {}, T('Oder mit einem Code')),
+      h('p', { class: 'leise klein' }, T('Das geht auch mit Builds aus Guides, wenn dort ein Code für Path of Building oder ein Link von pobb.in steht.'), ' ', herunterladen()),
+      h('div', { class: 'importfeld' }, h('button', { type: 'button', class: 'drehen', disabled: Boolean(stand.laedt), onclick: ausAblage }, T('Aus Zwischenablage einfügen')), feld)],
+    stand.build ? h('button', { type: 'button', class: 'leiser', onclick: () => { stand.build = null; neu(); } }, T('Einen anderen holen')) : null);
 }

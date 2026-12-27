@@ -62,4 +62,4 @@ Good to know
 
 
 This product isn't affiliated with or endorsed by Grinding Gear Games in any way.
-Lizenzen / licenses: Ordner "lizenzen" (PoE2-Markt, Node.js {NODE}, Exiled Exchange 2) und/and "fenster" (Microsoft WebView2)
+Lizenzen / licenses: Ordner "lizenzen" (PoE2-Markt, Node.js {NODE}, Exiled Exchange 2, NeverSink) und/and "fenster" (Microsoft WebView2)

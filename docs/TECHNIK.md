@@ -35,8 +35,8 @@ Ersatzweise startet `start.bat` die App im Browser unter http://localhost:8820 (
 - **Item prüfen:** im Spiel Strg+C auf ein Item, dann F4 (oder in der App Strg+V). Zeigt bei Uniques, Währung, Runen und
   Gemmen den üblichen Preis, bei anderen, wie gut die Werte im möglichen Bereich liegen, und sucht ähnliche Angebote. Das
   Programmfenster sieht beim Druck auf F4 nach, ob seit dem letzten Mal ein Item kopiert wurde; anderes bleibt unbeachtet.
-- **Lootfilter:** Vergleich „Ohne Filter“ und „Mit Filter“ an fallender Beute, dann Klasse und Menge wählen. Hinter
-  „Mehr einstellen“ stehen zwölf Arten von Beute (jede automatisch, ganz oder nur das Gute), Waffen, Größe, Strahlen, Töne, Wertgrenze und eigene Regeln. „Ins Spiel übernehmen“ schreibt `PoE2-Markt.filter` nach `Dokumente\My Games\Path of Exile 2`, bewertet
+- **Lootfilter:** Übersicht in vier Fächern (fällt auf, normal, klein, versteckt) oder Beispielbild am Boden, dann Klasse und Menge wählen. Hinter
+  „Mehr einstellen“ stehen elf Arten von Beute (jede automatisch, ganz oder nur das Gute), Waffen, Größe, Strahlen, Töne, Wertgrenze und eigene Regeln. „Ins Spiel übernehmen“ schreibt `PoE2-Markt.filter` nach `Dokumente\My Games\Path of Exile 2`, bewertet
   nach den aktuellen Preisen der Liga; Uniques vom Einkaufszettel und die Merkliste fallen violett auf. Danach im Spiel
   einmal `/itemfilter PoE2-Markt` in den Chat oder den Filter in den Optionen wählen und nach Änderungen neu laden.
 - **Nachschlagen:** Fertigkeiten, Gemmen, Uniques, Runen, Währung, Begriffe, Grundgegenstände und welche Eigenschaften
@@ -99,6 +99,11 @@ Anzeige über Microsoft WebView2). Es zeigt die Handelsseite nur an, liest dort 
 
 Neue Texte der Oberfläche stehen im Code auf Deutsch in `T('…')`, die englische Fassung in `public/sprache.js`; ein Test
 meldet fehlende Übersetzungen.
+
+Grundlage des Lootfilters ist NeverSinks Filter für Path of Exile 2 (MIT). Mitgeliefert wird er als `lib/neversink.json`, neu erzeugt mit
+`node werkzeug/neversink.mjs`; die App sieht höchstens einmal am Tag auf GitHub nach einer neueren Fassung und nimmt sie nur, wenn der
+Aufbau stimmt (`lib/neversink.mjs`). Unsere vier Strengen entsprechen dort 0, 1, 3 und 4. Davor stehen Gold (nie ausblendbar), eigene Regeln,
+Einkaufszettel und Preise; die Klasse färbt NeverSinks Regeln grün und räumt Fremdes weg. Preise heben nur hervor, sie verstecken nichts.
 
 Die Filterregeln stehen in `public/lootregeln.js` (Aufbau nach https://www.pathofexile.com/item-filter/about). Unbekannte
 Namen lehnt das Spiel mitsamt dem ganzen Filter ab, deshalb kommen nur Namen hinein, die in den Spieldaten stehen. Zum

@@ -27,6 +27,7 @@ function pruefeWerte(w) {
   const z = (v) => (typeof v === 'number' && Number.isFinite(v) ? v : null);
   return {
     stand: text(w.stand ?? '', 40, T('Stand')), eigen: Boolean(w.eigen), kennung: /^[0-9a-f]{40}$/.test(w.kennung ?? '') ? w.kennung : null, dps: z(w.dps),
+    datei: oderNull(w.datei, 300, T('Datei')),
     anteile: (Array.isArray(w.anteile) ? w.anteile : []).slice(0, 5).map((a) => ({ name: text(a?.name, 200, T('Fertigkeit')), dps: z(a.dps) })),
     zahlen: Object.fromEntries(ZAHLEN.filter((n) => z(w.zahlen?.[n]) !== null).map((n) => [n, w.zahlen[n]])),
   };

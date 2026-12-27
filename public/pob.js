@@ -220,7 +220,7 @@ export function trageEin(charakter, build, { eigen, uniques, stand }) {
     if (eigen && alt && !alt.da && !(teil && erfuellt(teil, alt.maske))) plaetze[id] = alt;
     else if (teil) plaetze[id] = { maske: maskeFuerTeil(teil, eigen, uniques), da: eigen, teil: { name: eigen && teil.item.seltenheit === 'rare' ? teil.name : null, basis: teil.item.basis?.name ?? null } }; // „teil“ nur fürs Bild und den Namen
   }
-  return { ...c, klasse: build.klasse ?? c.klasse, aufstieg: build.klasse ? build.aufstieg : c.aufstieg, level: build.level ?? c.level, plaetze, fertigkeiten: structuredClone(build.fertigkeiten), werte: { ...structuredClone(build.werte), stand, eigen, kennung: build.kennung } };
+  return { ...c, klasse: build.klasse ?? c.klasse, aufstieg: build.klasse ? build.aufstieg : c.aufstieg, level: build.level ?? c.level, plaetze, fertigkeiten: structuredClone(build.fertigkeiten), werte: { ...structuredClone(build.werte), stand, eigen, kennung: build.kennung, datei: build.datei ?? null } };
 }
 
 /** Der schon angelegte Charakter zu diesem Build: am liebsten derselbe wie beim letzten Mal, sonst ein eigener mit gleicher Klasse. */

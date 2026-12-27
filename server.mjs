@@ -10,6 +10,8 @@ import { Katalog, KATEGORIEN } from './lib/katalog.mjs';
 import { Klassen } from './lib/klassen.mjs';
 import { Lootfilter } from './lib/lootfilter.mjs';
 import { Merkliste } from './lib/merkliste.mjs';
+import { NeverSink } from './lib/neversink.mjs';
+import { neuesterBuild } from './lib/pobdatei.mjs';
 import { Versionen } from './lib/projekt.mjs';
 import { Stats } from './lib/stats.mjs';
 import { Suchen } from './lib/suchen.mjs';
@@ -56,6 +58,7 @@ const merkliste = new Merkliste(DATEN);
 const suchen = new Suchen(DATEN);
 const charaktere = new Charaktere(DATEN);
 const lootfilter = new Lootfilter(DATEN);
+const neversink = new NeverSink(DATEN);
 const wissen = Object.fromEntries(SPRACHEN.map((s) => [s, new Wissen(DATEN, s)]));
 const spracheAus = (url) => (url.searchParams.get('sprache') === 'en' ? 'en' : 'de');
 
@@ -93,12 +96,13 @@ async function koerper(req) {
 async function schreibeFilter({ liga, einstellungen }) {
   const e = pruefeEinstellungen(einstellungen);
   if (!(await katalog.ligen()).some((l) => l.id === liga)) throw new Error('Unbekannte Liga');
-  const [k, namen] = await Promise.all([katalog.lade(liga), katalog.ladeNamen()]);
+  const [k, namen, grundlage, { basen }, lizenz] = await Promise.all([katalog.lade(liga), katalog.ladeNamen(), neversink.stand(), wissen.de.alle(), readFile(path.join(WURZEL, 'lizenzen', 'NeverSink.txt'), 'utf8')]);
   if (!k.items.some((i) => i.art === 'boerse')) throw new Error('Gerade sind keine Preise da. Ohne sie kann der Filter nichts einordnen, versuch es gleich noch einmal.');
   const wuensche = wunschliste(await charaktere.alle(), await merkliste.alle(), liga, k.items);
-  const regeln = baueRegeln({ einstellungen: e, items: k.items, wuensche, kennt: (n) => namen.ids(n).length > 0 });
-  const kopf = [`Liga: ${liga}, Preise vom ${new Date(k.stand ?? Date.now()).toLocaleString('de-DE')}`, 'Diese Datei schreibt die App. Eigene Änderungen gehen beim nächsten Übernehmen verloren.'];
-  return lootfilter.schreibe(alsText(regeln, { ...e, kopf }), e, { liga, preise: k.stand, wuensche });
+  const regeln = baueRegeln({ einstellungen: e, items: k.items, grundlage, basen, wuensche, kennt: (n) => namen.ids(n).length > 0 });
+  const kopf = [`Liga: ${liga}, Preise vom ${new Date(k.stand ?? Date.now()).toLocaleString('de-DE')}`, 'Diese Datei schreibt die App. Eigene Änderungen gehen beim nächsten Übernehmen verloren.',
+    `Grundlage: NeverSink's Filter ${grundlage.version}, angepasst. https://github.com/NeverSinkDev/NeverSink-Filter-for-PoE2`, ...lizenz.trim().split(/\r?\n/)];
+  return lootfilter.schreibe(alsText(regeln, { ...e, kopf }), e, { liga, preise: k.stand, wuensche, grundlage: grundlage.version });
 }
 
 const API = {
@@ -140,7 +144,12 @@ const API = {
     if (!b) throw new Anfragefehler('Von dieser Seite kann die App keinen Build laden');
     return b;
   },
+  'GET /api/pobdatei': async (url) => {
+    const seit = url.searchParams.get('seit');
+    return neuesterBuild(seit === null ? null : Number(seit) || 0);
+  },
   'GET /api/lootfilter': async () => lootfilter.lies(),
+  'GET /api/lootgrundlage': async () => neversink.stand(),
   'PUT /api/lootfilter': async (_url, req) => {
     const e = await koerper(req);
     try { return await lootfilter.merke(e); } catch (f) { throw f.code ? f : new Anfragefehler(f.message); }

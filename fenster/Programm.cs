@@ -13,6 +13,7 @@ using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Windows.Forms;
+using Microsoft.Win32;
 using Microsoft.Web.WebView2.Core;
 using Microsoft.Web.WebView2.WinForms;
 
@@ -235,6 +236,8 @@ sealed class Fenster : Form
     [DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
     [DllImport("user32.dll")] static extern bool SetForegroundWindow(IntPtr f);
     [DllImport("user32.dll")] static extern bool IsWindow(IntPtr f);
+    [DllImport("user32.dll")] static extern bool IsIconic(IntPtr f);
+    [DllImport("user32.dll")] static extern bool ShowWindow(IntPtr f, int art);
     [DllImport("user32.dll")] static extern uint GetClipboardSequenceNumber();
     uint ablage = GetClipboardSequenceNumber(); // was beim Start schon kopiert war, zählt nicht
 
@@ -439,6 +442,8 @@ sealed class Fenster : Form
             if (text.StartsWith("taste:", StringComparison.Ordinal)) { SetzeTaste(text.Substring(6)); return; }
             if (text.StartsWith("gamepad:", StringComparison.Ordinal)) { SetzeKombi(text.Substring(8)); return; }
             if (text.StartsWith("zeiger:", StringComparison.Ordinal)) { SpringeZu(text.Substring(7)); return; }
+            if (text == "pob:oeffnen") { OeffnePob(); return; }
+            if (text == "pob:da" || text == "pob:hin") { KommNachPob(text == "pob:da"); return; }
             if (text == "pad:leer") { teiler.Panel2Collapsed = true; return; }
             if (Array.Exists(HANDEL, s => text.StartsWith("angebote:" + s, StringComparison.Ordinal))) await ZeigeAngebote(text.Substring(9));
         };
@@ -482,6 +487,67 @@ sealed class Fenster : Form
         if (Uri.TryCreate(handel.CoreWebView2.Source, UriKind.Absolute, out u)) ort.Text = (u.Scheme == "https" ? "" : T("Nicht verschlüsselt: ", "Not encrypted: ")) + u.Host;
     }
 
+    // ---------- Path of Building ----------
+    // Das Programm nur öffnen, nach vorn holen und wieder schließen. Den gespeicherten Build liest der Dienst aus der Datei.
+    const string POB = "Path of Building-PoE2";
+    bool pobVonUns; // nur was die App geöffnet hat, schließt sie auch
+
+    /// <summary>Wo das Installationsprogramm Path of Building hingelegt hat, sonst null.</summary>
+    static string PobDatei()
+    {
+#if PROBE
+        string probe = Path.Combine(Programm.Daten, POB + ".exe"); return File.Exists(probe) ? probe : null;
+#else
+        foreach (var wurzel in new[] { RegistryHive.CurrentUser, RegistryHive.LocalMachine })
+            foreach (var sicht in new[] { RegistryView.Registry64, RegistryView.Registry32 })
+                try
+                {
+                    using (var basis = RegistryKey.OpenBaseKey(wurzel, sicht)) using (var alle = basis.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Uninstall"))
+                        foreach (string name in alle == null ? new string[0] : alle.GetSubKeyNames())
+                        {
+                            if (!name.StartsWith("Path of Building", StringComparison.OrdinalIgnoreCase)) continue;
+                            using (var k = alle.OpenSubKey(name))
+                            {
+                                string ordner = k == null ? null : k.GetValue("InstallLocation") as string;
+                                if (string.IsNullOrEmpty(ordner)) continue;
+                                string datei = Path.Combine(ordner.Trim('"', ' '), POB + ".exe");
+                                if (File.Exists(datei)) return datei;
+                            }
+                        }
+                }
+                catch (System.Security.SecurityException) { } catch (UnauthorizedAccessException) { } catch (IOException) { } catch (ArgumentException) { }
+        return null;
+#endif
+    }
+
+    void OeffnePob()
+    {
+        foreach (var p in Process.GetProcessesByName(POB)) using (p)
+        {
+            if (p.MainWindowHandle == IntPtr.Zero) continue;
+            if (IsIconic(p.MainWindowHandle)) ShowWindow(p.MainWindowHandle, 9);
+            SetForegroundWindow(p.MainWindowHandle);
+            return;
+        }
+        string datei = PobDatei();
+        if (datei == null) { Sende("pob:fehlt"); return; }
+        try { using (Process.Start(new ProcessStartInfo(datei) { UseShellExecute = false, WorkingDirectory = Path.GetDirectoryName(datei) })) pobVonUns = true; }
+        catch (System.ComponentModel.Win32Exception) { Sende("pob:fehlt"); }
+    }
+
+    /// <summary>Der Build ist gespeichert: Die App kommt nach vorn, aber nur wenn man gerade in Path of Building ist, nie über das Spiel.</summary>
+    void KommNachPob(bool fertig)
+    {
+        if (VornIst(POB))
+        {
+            ablage = GetClipboardSequenceNumber(); // hier geht es um den Build, nicht um ein kopiertes Item
+            RufeApp();
+        }
+        if (!fertig || !pobVonUns) return;
+        pobVonUns = false;
+        foreach (var p in Process.GetProcessesByName(POB)) using (p) p.CloseMainWindow(); // wie ein Klick auf das X: Ungespeichertes fragt es vorher ab
+    }
+
     // ---------- Gamepad ----------
     // Vorn: linker Stick = Zeiger, A = Klick, rechter Stick = Scrollen; Steuerkreuz, B, LB und RB erledigt die Seite (gamepad.js).
     // Im Hintergrund zählt nur die Kombination, die die App vor das Spiel holt.
@@ -489,6 +555,7 @@ sealed class Fenster : Form
 #if PROBE
     static void keybd_event(byte t, byte scan, uint art, UIntPtr e) { Programm.Merke("Taste " + t + " " + art); }
     static bool SpielVorn { get { return File.Exists(Path.Combine(Programm.Daten, "spielvorn.txt")); } }
+    static bool VornIst(string name) { return File.Exists(Path.Combine(Programm.Daten, "pobvorn.txt")); }
     static int XInputGetState(int nr, out PadLage l)
     {
         l = new PadLage();
@@ -502,15 +569,13 @@ sealed class Fenster : Form
 #else
     [DllImport("user32.dll")] static extern void keybd_event(byte t, byte scan, uint art, UIntPtr e);
     [DllImport("user32.dll")] static extern int GetWindowThreadProcessId(IntPtr f, out int nr);
-    static bool SpielVorn
+    static bool SpielVorn { get { return VornIst("PathOfExile"); } }
+    static bool VornIst(string name)
     {
-        get
-        {
-            int nr;
-            GetWindowThreadProcessId(GetForegroundWindow(), out nr);
-            try { using (var p = Process.GetProcessById(nr)) return p.ProcessName.StartsWith("PathOfExile", StringComparison.OrdinalIgnoreCase); }
-            catch (ArgumentException) { return false; } catch (InvalidOperationException) { return false; }
-        }
+        int nr;
+        GetWindowThreadProcessId(GetForegroundWindow(), out nr);
+        try { using (var p = Process.GetProcessById(nr)) return p.ProcessName.StartsWith(name, StringComparison.OrdinalIgnoreCase); }
+        catch (ArgumentException) { return false; } catch (InvalidOperationException) { return false; }
     }
     [DllImport("xinput1_4.dll")] static extern int XInputGetState(int nr, out PadLage l);
     [DllImport("user32.dll")] static extern void mouse_event(uint art, int x, int y, int wert, UIntPtr e);
@@ -572,7 +637,12 @@ sealed class Fenster : Form
             keybd_event(STRG, 0x1D, 2, UIntPtr.Zero);
             for (int i = 0; i < 20 && GetClipboardSequenceNumber() == vorher; i++) await Task.Delay(15); // kein Item ausgewählt: nach 0,3 Sekunden geht es ohne weiter
         }
-        // Windows lässt nur Programme nach vorn, die gerade eine Taste bekommen haben. Darum ruft sich die App selbst.
+        RufeApp();
+    }
+
+    /// <summary>Windows lässt nur Programme nach vorn, die gerade eine Taste bekommen haben. Darum ruft sich die App selbst.</summary>
+    void RufeApp()
+    {
         if (!rufFrei) BlendeUm(); else { keybd_event((byte)RUF, 0, 0, UIntPtr.Zero); keybd_event((byte)RUF, 0, 2, UIntPtr.Zero); }
     }
 
