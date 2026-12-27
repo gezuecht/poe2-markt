@@ -20,7 +20,7 @@ let basen = null;
 let wissen = null; // für die möglichen Werte, wird im Hintergrund geladen
 let planziel = null; // { platz, name }: hierhin legt der Planer das Gesuchte
 let lage = null; // { liga, kurse, uniques, einheit }
-let anzahl = 24;
+let durchgang = 0; // zählt die Trefferlisten, damit eine alte nicht weiterwächst
 let sortierung = SORTIERUNG[speicher('sortierung')] ? speicher('sortierung') : 'billig';
 const BELIEBT = [[T('Leben'), '# to maximum Life'], [T('Wille'), '# to Spirit'], [T('Energieschild'), '# to maximum Energy Shield'], [T('Feuerwiderstand'), '#% to Fire Resistance'], [T('Kältewiderstand'), '#% to Cold Resistance'], [T('Blitzwiderstand'), '#% to Lightning Resistance'],
   [T('Chaoswiderstand'), '#% to Chaos Resistance'], [T('Alle Elementarwiderstände'), '#% to all Elemental Resistances'], [T('Bewegungstempo'), '#% increased Movement Speed'], [T('Angriffstempo'), '#% increased Attack Speed'], [T('Zaubertempo'), '#% increased Cast Speed'], [T('Zauberschaden'), '#% increased Spell Damage'], [T('Physischer Schaden'), '#% increased Physical Damage']];
@@ -28,7 +28,7 @@ const BELIEBT = [[T('Leben'), '# to maximum Life'], [T('Wille'), '# to Spirit'],
 function letzteMaske() {
   try { return pruefeMaske(JSON.parse(speicher('maske'))); } catch { return leereMaske(); }
 }
-const merke = () => { speicher('maske', JSON.stringify(maske)); anzahl = 24; hinweis(''); zeichnePreishinweis(); zeichneDpshinweis(); zeichneTreffer(); };
+const merke = () => { speicher('maske', JSON.stringify(maske)); hinweis(''); zeichnePreishinweis(); zeichneDpshinweis(); zeichneTreffer(); };
 const hinweis = (text) => { const e = $('hinweis'); if (e) e.textContent = text; };
 
 export const holeLevel = () => maske.werte.bedarf?.max ?? null;
@@ -83,7 +83,7 @@ async function ladeNamen() {
 }
 
 /** Eingabefeld mit Vorschlägen; "finde" liefert die Treffer, "zeile" ihre Darstellung. */
-function vorschlagsfeld({ platzhalter, label, finde, zeile, nimm }) {
+function vorschlagsfeld({ platzhalter, label, finde, zeile, nimm, klasse = '', nichts = T('Nichts gefunden. Versuch es mit weniger Wörtern.') }) {
   const liste = h('div', { class: 'vorschlaege', hidden: true });
   let treffer = [];
   const eingabe = h('input', { type: 'text', autocomplete: 'off', placeholder: platzhalter, 'aria-label': label });
@@ -95,7 +95,7 @@ function vorschlagsfeld({ platzhalter, label, finde, zeile, nimm }) {
     if (document.activeElement !== eingabe || eingabe.value.trim() !== text) return;
     treffer = gefunden.slice(0, 30);
     liste.replaceChildren(...(treffer.length ? treffer.map((s) => h('button', { type: 'button', onpointerdown: (e) => e.preventDefault(), onclick: () => nimm(s) }, zeile(s)))
-      : [h('p', { class: 'leise' }, T('Nichts gefunden. Versuch es mit weniger Wörtern.'))]));
+      : [h('p', { class: 'leise' }, nichts)]));
     liste.hidden = false;
   };
   eingabe.addEventListener('input', zeige);
@@ -105,15 +105,16 @@ function vorschlagsfeld({ platzhalter, label, finde, zeile, nimm }) {
     if (e.key === 'Enter' && eingabe.value.trim()) { e.preventDefault(); if (!liste.hidden && treffer.length) nimm(treffer[0]); }
     if (e.key === 'Escape') liste.hidden = true;
   });
-  return h('div', { class: 'statsuche' }, eingabe, liste);
+  return h('div', { class: `statsuche ${klasse}` }, eingabe, liste);
 }
 
 function gegenstandFeld() {
   const g = maske.gegenstand;
   if (g) return h('div', { class: 'gewaehlt' }, h('strong', {}, gegenstandText(g)), h('button', { type: 'button', class: 'zu', 'aria-label': T`${gegenstandText(g)} entfernen`, onclick: () => { maske.gegenstand = null; merke(); zeichneSuchmaske(lage); } }, '✕'));
   const beginnt = (s, text) => [s.text, s.zusatz].some((n) => n.toLowerCase().startsWith(text.toLowerCase()));
-  return vorschlagsfeld({
-    platzhalter: T('Name, z. B. Mageblood (kann leer sein)'), label: T('Name des Gegenstands'),
+  return h('label', { class: 'suchbegriff' }, h('span', {}, T('Suchbegriff'), h('span', { class: 'leise klein' }, T('kann leer bleiben'))), vorschlagsfeld({
+    platzhalter: T('Name eingeben, z. B. Bestie'), label: T('Suchbegriff: Name des Gegenstands'), klasse: 'lupe',
+    nichts: T('Nichts gefunden. Manche Namen heißen im Spiel anders: Versuch nur ein Wort daraus oder den englischen Namen.'),
     finde: async (text) => (await ladeNamen()).filter((s) => passt(s.such, text)).sort((a, b) => beginnt(b, text) - beginnt(a, text) || a.text.length - b.text.length),
     zeile: (s) => h('span', {}, s.text, h('div', { class: 'leise klein' }, s.zusatz)),
     nimm: (s) => {
@@ -122,7 +123,7 @@ function gegenstandFeld() {
       if (s.name) maske.seltenheit = 'unique'; else if (maske.seltenheit === 'unique') maske.seltenheit = '';
       merke(); zeichneSuchmaske(lage);
     },
-  });
+  }));
 }
 
 function zahlenfeld(wert, setze, attr) {
@@ -230,6 +231,7 @@ function zielleiste(pruefe) {
 function zeichneTreffer() {
   const ziel = $('treffer-liste');
   if (!ziel) return;
+  const meiner = ++durchgang;
   $('zutreffern').hidden = true;
   const leer = (titel, text) => ziel.replaceChildren(h('div', { class: 'leerbild' }, h('h2', {}, titel), h('p', {}, text)));
   let l;
@@ -244,7 +246,14 @@ function zeichneTreffer() {
   const link = (i) => suchlink(lage.liga, { ...maske, art: '', seltenheit: 'unique', gegenstand: { name: i.name, typ: i.basis, text: i.name }, verderbt: i.verderbt ? 'true' : maske.verderbt });
   const ungeprueft = WEITERE.filter(([id]) => JE_STUECK.includes(id) && gesetzt(id)).map(([, text]) => text);
   const nah = knappDaneben(lage.uniques, maske, lage.kurse);
-  const karten = (liste, knapp = false) => h('div', { class: 'karten' }, liste.map((i) => uniqueKarte(i, { lage, link: link(i), plane: planeHier, werte: WEITERE.map(([id]) => id).filter(gesetzt), knapp, trifft: (m) => maske.stats.some((s) => s.en && statPasst(m.text, s)) })));
+  const karte = (knapp) => (i) => uniqueKarte(i, { lage, link: link(i), plane: planeHier, werte: WEITERE.map(([id]) => id).filter(gesetzt), knapp, trifft: (m) => maske.stats.some((s) => s.en && statPasst(m.text, s)) });
+  /** Alle Treffer; die ersten sofort, der Rest in Häppchen gleich danach, damit das Tippen nicht hakt. */
+  const karten = (liste, knapp = false) => {
+    const feld = h('div', { class: 'karten' }, liste.slice(0, 24).map(karte(knapp)));
+    const weiter = (ab) => { if (ab < liste.length) setTimeout(() => { if (meiner !== durchgang) return; feld.append(...liste.slice(ab, ab + 48).map(karte(knapp))); weiter(ab + 48); }, 0); };
+    weiter(24);
+    return feld;
+  };
   l.sort(SORTIERUNG[sortierung][1]);
   $('zutreffern').hidden = !l.length;
   $('zutreffern').textContent = `${l.length} ${l.length === 1 ? 'Unique' : 'Uniques'} ↓`;
@@ -259,9 +268,8 @@ function zeichneTreffer() {
       h('select', { 'aria-label': T('Sortierung'), onchange: (e) => { sortierung = e.target.value; speicher('sortierung', sortierung); zeichneTreffer(); } }, Object.entries(SORTIERUNG).map(([id, [text]]) => h('option', { value: id, selected: id === sortierung }, text)))),
     ungeprueft.length ? h('p', { class: 'warnung' }, T`In dieser Liste nicht berücksichtigt: ${ungeprueft.join(', ')}. Das prüft erst die Handelsseite.`) : null,
     nah.length ? h('p', { class: 'leise klein' }, T('Gerechnet mit den normalen Werten. Einzelne Stücke anderer Uniques können auch so viel haben, die findest du über „Angebote suchen“.')) : null,
-    l.length ? karten(l.slice(0, anzahl))
+    l.length ? karten(l)
       : h('div', { class: 'leerbild' }, h('p', {}, maske.seltenheit === 'unique' ? T('Kein Unique passt zu allen Angaben. Nimm eine Eigenschaft oder einen Wert weg oder erhöh Level oder Preis.') : T('Kein Unique passt. Seltene Gegenstände findest du über „Angebote suchen“.'))),
-    l.length > anzahl ? h('button', { type: 'button', class: 'mehr', onclick: () => { anzahl += 48; zeichneTreffer(); } }, T`Weitere anzeigen (${l.length - anzahl})`) : null,
   ].filter(Boolean));
 }
 
