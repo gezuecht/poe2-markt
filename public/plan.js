@@ -21,12 +21,13 @@ const text = (v, laenge, name) => { if (typeof v !== 'string' || v.length > laen
 const oderNull = (v, laenge, name) => (v === null || v === undefined || v === '' ? null : text(v, laenge, name));
 
 /** Prüft einen Charakter und gibt eine saubere Kopie zurück. */
+export const istLevel = (w) => w === null || (Number.isInteger(w) && w >= 1 && w <= 100);
 export function pruefeCharakter(c) {
   const name = text(c?.name ?? '', 200, 'Name').trim();
   if (!name || name.length > 40) throw new Error(T('Bitte einen Namen mit höchstens 40 Zeichen eingeben.'));
   if (!/^[\w-]{1,60}$/.test(c.id ?? '')) throw new Error(T('Ungültiger Charakter'));
   const level = c.level ?? null;
-  if (level !== null && !(Number.isInteger(level) && level >= 1 && level <= 100)) throw new Error(T('Bitte ein Level von 1 bis 100 eingeben.'));
+  if (!istLevel(level)) throw new Error(T('Bitte ein Level von 1 bis 100 eingeben.'));
   const plaetze = {};
   for (const [id] of PLAETZE) {
     const p = c.plaetze?.[id];
@@ -69,6 +70,16 @@ export function platzFuer(klasse, plaetze) {
 
 export const maskeFuerUnique = (u) => ({ ...leereMaske(), seltenheit: 'unique', gegenstand: { name: u.name, typ: u.basis, text: u.de ?? u.name }, verderbt: u.verderbt ? 'true' : '' });
 
+const ZWEIHAND = ['Bow', 'Crossbow', 'Warstaff', 'Staff', 'Two Hand Mace', 'Two Hand Sword', 'Two Hand Axe', 'Talisman'];
+/** Klasse des geplanten Gegenstands oder null, wenn sie nicht feststeht. */
+function klasseVon(platz, uniques) {
+  if (!platz) return null;
+  const arten = platz.maske.art ? klassenZu(platz.maske.art) : [];
+  return uniqueZu(platz.maske, uniques)?.klasse ?? (arten.length === 1 ? arten[0] : null);
+}
+/** Geht beides zusammen? Neben eine Zweihandwaffe passt nichts, nur zum Bogen gehört ein Köcher. */
+const passtNeben = (waffe, neben) => !waffe || !neben || (neben === 'Quiver' ? waffe === 'Bow' : !ZWEIHAND.includes(waffe));
+
 /** Was stimmt am Plan nicht? Liste kurzer Sätze. */
 export function hinweise(c, klasse, uniques, fertigkeiten, name = (x) => x.de ?? x.name) {
   const l = [];
@@ -80,12 +91,9 @@ export function hinweise(c, klasse, uniques, fertigkeiten, name = (x) => x.de ??
     if (klasse && u.attribute?.length && !tragbar(u, klasse)) l.push(T`${titel}: „${name(u)}“ braucht Attribute, die deine Klasse von sich aus kaum hat.`);
   }
   if (c.plaetze.nebenhand && c.plaetze.waffe) {
-    const u = uniqueZu(c.plaetze.waffe.maske, uniques);
-    const art = c.plaetze.waffe.maske.art;
-    const zweihand = ['Bow', 'Crossbow', 'Warstaff', 'Staff', 'Two Hand Mace', 'Two Hand Sword', 'Two Hand Axe', 'Talisman'];
-    const w = u?.klasse ?? (art && klassenZu(art).length === 1 ? klassenZu(art)[0] : null);
-    const neben = uniqueZu(c.plaetze.nebenhand.maske, uniques)?.klasse ?? (c.plaetze.nebenhand.maske.art === 'armour.quiver' ? 'Quiver' : null);
-    if (w && zweihand.includes(w) && !(w === 'Bow' && (neben === 'Quiver' || neben === null))) l.push(T('Deine Waffe ist zweihändig, prüf im Spiel, ob daneben noch Platz für die Nebenhand ist.'));
+    const w = klasseVon(c.plaetze.waffe, uniques);
+    const neben = klasseVon(c.plaetze.nebenhand, uniques);
+    if (ZWEIHAND.includes(w) && !(w === 'Bow' && (neben === 'Quiver' || neben === null))) l.push(T('Deine Waffe ist zweihändig, prüf im Spiel, ob daneben noch Platz für die Nebenhand ist.'));
   }
   for (const f of c.fertigkeiten) {
     const d = fertigkeiten.find((x) => x.id === f.id);
@@ -103,7 +111,8 @@ export function vorschlag(c, klasse, uniques, tags, budget) {
   let rest = budget;
   const ergebnis = {};
   leer.forEach(([id, , arten], n) => {
-    const erlaubt = id === 'nebenhand' ? neben : id === 'waffe' ? klasse.waffen.flatMap(klassenZu) : arten.flatMap(klassenZu);
+    const waffe = ergebnis.waffe?.item.klasse ?? klasseVon(c.plaetze.waffe, uniques);
+    const erlaubt = id === 'nebenhand' ? neben.filter((k) => passtNeben(waffe, k)) : id === 'waffe' ? klasse.waffen.flatMap(klassenZu).filter((k) => passtNeben(k, klasseVon(c.plaetze.nebenhand, uniques))) : arten.flatMap(klassenZu);
     const anteil = rest / (leer.length - n); // was ein Platz übrig lässt, kommt den nächsten zugute
     const wahl = gruppen.filter((i) => erlaubt.includes(i.klasse) && !vergeben.has(i.name) && i.preis <= anteil && i.angebote >= 5)
       .map((item) => ({ item, ...bewerte(item, tags) })).filter((x) => !tags.length || x.punkte > 0).sort((a, b) => b.punkte - a.punkte || b.item.stufe - a.item.stufe || b.item.preis - a.item.preis)[0];

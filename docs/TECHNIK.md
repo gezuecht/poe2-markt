@@ -11,6 +11,9 @@ dabei nichts geschickt.
 **Gamepad (Xbox-Belegung):** Beide Sticks drücken (L3 + R3) holt die App vor das Spiel und wieder weg. Darin: linker Stick
 bewegt den Zeiger, Steuerkreuz springt von Knopf zu Knopf, A klickt, B geht zurück, LB/RB wechseln den Bereich, der rechte
 Stick scrollt. Bei Textfeldern erscheint eine Tastatur. Auf der Handelsseite gehen Zeiger, A, B und Scrollen.
+Liegt das Spiel vorn, drückt die App bei der Kombination vorher einmal Strg+C und zeigt das ausgewählte Item im Item-Prüfer
+(`RufeMitItem` in `fenster/Programm.cs`). In Truhe und Läden springt das Spiel dabei ins Suchfeld und kopiert nichts
+(Stand Dezember 2026, siehe Kvan7/Exiled-Exchange-2, Meldung 1112).
 
 **Zusammen mit dem Spiel starten:** ⚙ → „Mit dem Spiel starten …“ kopiert eine Zeile für die Startoptionen in Steam
 (`"…\PoE2-Markt.exe" %command%`). Die App startet dann klein mit und geht mit dem Spiel wieder zu, wenn sie klein ist.
@@ -26,8 +29,9 @@ Ersatzweise startet `start.bat` die App im Browser unter http://localhost:8820 (
   beste Grundgegenstände, Levelplan und Aufstiegsklassen.
 - **Planer:** Charaktere mit Ausrüstung je Platz, Fertigkeiten und Notiz; zeigt, was die fehlenden Uniques zusammen
   kosten, und schlägt für ein Budget Uniques für leere Plätze vor.
-- **Item prüfen:** im Spiel Strg+C auf ein Item, in der App Strg+V. Zeigt bei Uniques den üblichen Preis, bei anderen,
-  wie gut die Werte im möglichen Bereich liegen, und sucht ähnliche Angebote.
+- **Item prüfen:** im Spiel Strg+C auf ein Item, dann F4 (oder in der App Strg+V). Zeigt bei Uniques, Währung, Runen und
+  Gemmen den üblichen Preis, bei anderen, wie gut die Werte im möglichen Bereich liegen, und sucht ähnliche Angebote. Das
+  Programmfenster sieht beim Druck auf F4 nach, ob seit dem letzten Mal ein Item kopiert wurde; anderes bleibt unbeachtet.
 - **Lootfilter:** Vergleich „Ohne Filter“ und „Mit Filter“ an fallender Beute, dann Klasse und Menge wählen. Hinter
   „Mehr einstellen“ stehen zwölf Arten von Beute (jede automatisch, ganz oder nur das Gute), Waffen, Größe, Strahlen, Töne, Wertgrenze und eigene Regeln. „Ins Spiel übernehmen“ schreibt `PoE2-Markt.filter` nach `Dokumente\My Games\Path of Exile 2`, bewertet
   nach den aktuellen Preisen der Liga; Uniques vom Einkaufszettel und die Merkliste fallen violett auf. Danach im Spiel
@@ -38,6 +42,9 @@ Ersatzweise startet `start.bat` die App im Browser unter http://localhost:8820 (
 - **Merkliste:** Wunschpreise; erreichte werden grün markiert, solange die App offen ist.
 - **Tauschrechner:** direkter Tausch gegen Umweg über Divine, Chaos oder Exalted.
 
+Geht der Dienst im Hintergrund aus, startet ihn das Fenster neu, höchstens einmal je Minute; die Seite wartet so lange. Stürzt die Anzeige ab,
+lädt sie einmal neu, danach steht im Fenster, dass man die App neu öffnen soll.
+
 ## Datenquellen
 
 | Quelle | Wofür | Auffrischung |
@@ -45,6 +52,11 @@ Ersatzweise startet `start.bat` die App im Browser unter http://localhost:8820 (
 | poe.ninja (`/docs/api`), siehe „Preise und Versionshinweis“ | Preise, Uniques mit Level und Eigenschaften | alle 20 Minuten geprüft, dort etwa stündlich neu |
 | GGG Currency Exchange (`/developer/docs/reference`) | Kurse für den Tauschrechner | jede abgeschlossene Stunde einmal |
 | RePoE | deutsche Namen und Texte, Eigenschaften, Klassen, Fertigkeiten, Runen, Begriffe, Grundgegenstände und Bilder | wöchentlich |
+
+Deutsche Eigenschaften entstehen aus den Satzvorlagen des Spiels (`lib/stats.mjs`, `lib/texte.mjs`), samt eigener Vorlagen für Tafeln und Relikte
+und der Namensliste für Sätze wie „zur Stufe aller … Fertigkeiten“. Was dort nicht belegt ist, bleibt englisch.
+Feste Zahlen im Satz („pro 10 Geschick“) müssen genau stimmen; nennt der deutsche Satz der Spieldaten eine andere Zahl als der
+englische, ist er veraltet und der Text bleibt ebenfalls englisch.
 
 Die interne Handels-API von GGG wird bewusst nicht benutzt, sie ist für andere Apps nicht freigegeben.
 Einzelangebote öffnet die App per Link auf der offiziellen Handelsseite. Auch die Build-Daten von poe.ninja sind für

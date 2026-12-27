@@ -9,6 +9,7 @@ using System.IO;
 using System.IO.Compression;
 using System.Reflection;
 using System.Runtime.InteropServices;
+using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Windows.Forms;
@@ -99,7 +100,7 @@ static class Setup
                     var puffer = new byte[1 << 20]; int n;
                     while ((n = von.Read(puffer, 0, puffer.Length)) > 0) { nach.Write(puffer, 0, n); groesse += n; fortschritt((int)(groesse * 100 / gesamt)); }
                 }
-                if (name == "PoE2-Markt.exe") version = e.LastWriteTime.ToString("yyyy.MM.dd", CultureInfo.InvariantCulture);
+                if (name == "package.json") version = Regex.Match(File.ReadAllText(datei), "\"version\"\\s*:\\s*\"([^\"]+)\"").Groups[1].Value;
             }
         }
         string exe = Path.Combine(ziel, "PoE2-Markt.exe");

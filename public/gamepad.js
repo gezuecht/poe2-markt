@@ -6,7 +6,7 @@ import { SPRACHE, T } from './sprache.js';
 const KLICKBAR = 'button, a[href], input, select, textarea, summary';
 const TEXTFELD = 'input:not([type=checkbox], [type=radio]), textarea';
 const REIHEN = SPRACHE === 'en' ? ['1234567890', 'qwertyuiop', "asdfghjkl'", 'zxcvbnm,.-'] : ['1234567890', 'qwertzuiopü', 'asdfghjklöä', 'yxcvbnmß,.-'];
-const KOMBI = { sticks: 'L3 + R3', start: 'Select + Start' };
+export const KOMBI = { sticks: 'L3 + R3', start: 'Select + Start' };
 
 let programm = null;
 let tafel = null; // Tastatur oder Auswahlliste, immer nur eine

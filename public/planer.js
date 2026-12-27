@@ -1,11 +1,11 @@
 // Charakter-Planer: Ausrüstung, Fertigkeiten, Kosten.
 import { holeKlassen, holeWissen } from './daten.js';
-import { $, api, h, liesZahl, melde, speicher, toast } from './dom.js';
+import { $, api, h, liesZahl, melde, nachKlick, speicher, toast } from './dom.js';
 import { namen } from './format.js';
 import { bild, buildkasten, geld, waehrungsbild, waehrungsname } from './karten.js';
 import { setzeKlasse, zeigeFertigkeiten } from './klasse.js';
 import { tagName } from './passend.js';
-import { PLAETZE, hinweise, kosten, leererCharakter, maskeFuerUnique, platzFuer, platzName, uniqueZu, vorschlag } from './plan.js';
+import { PLAETZE, hinweise, istLevel, kosten, leererCharakter, maskeFuerUnique, platzFuer, platzName, pruefeCharakter, uniqueZu, vorschlag } from './plan.js';
 import { ARTEN, SELTENHEITEN, klassenZu, suchlink } from './suche.js';
 import { holeLevel, setzeLevel, starteSuche } from './suchmaske.js';
 import { T, gegenstandText, komma, statText } from './sprache.js';
@@ -17,7 +17,8 @@ let basen = [];
 let lage = null;
 const ui = { vorschlaege: {}, budget: '', offen: null, tags: null, extra: false, notiz: false };
 const EXTRA = 10; // ab hier Fläschchen, Phiolen und Juwelen, die sind eingeklappt
-const zeichneNeu = () => { if (lage?.istOffen('planer')) zeichnePlaner(lage); };
+const zeichneJetzt = () => { if (lage?.istOffen('planer')) zeichnePlaner(lage); };
+const zeichneNeu = () => nachKlick(zeichneJetzt);
 
 export const alleCharaktere = () => liste;
 export const aktiverCharakter = () => liste.find((c) => c.id === id) ?? null;
@@ -25,13 +26,17 @@ export async function ladeCharaktere() { liste = await api('/api/charaktere'); i
 
 async function sichere(c) {
   try {
+    pruefeCharakter(c); // JSON macht aus einer ungültigen Zahl sonst still „keine Angabe“
     liste = await api('/api/charaktere', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(c) });
     id = c.id; speicher('charakter', id); melde();
     document.dispatchEvent(new Event('plan-geaendert'));
     return true;
   } catch (e) { melde(T`Plan nicht gespeichert: ${e.message}`); return false; }
 }
-const aendere = async (f) => { const c = structuredClone(aktiverCharakter()); f(c); const ok = await sichere(c); zeichneNeu(); return ok; };
+// Schnelle Klicks nacheinander abarbeiten, sonst überschreibt einer den anderen.
+let kette = Promise.resolve();
+const nacheinander = (f) => { kette = kette.then(f, f); return kette; };
+const aendere = (f) => nacheinander(async () => { const c = structuredClone(aktiverCharakter()); f(c); const ok = await sichere(c); zeichneNeu(); return ok; });
 
 function aktiviere(c) {
   id = c?.id ?? null; speicher('charakter', id ?? '');
@@ -43,33 +48,29 @@ function aktiviere(c) {
 const neu = (teil = {}) => ({ ...leererCharakter(), id: crypto.randomUUID(), klasse: speicher('klasse') || null, level: holeLevel(), ...teil });
 
 /** Legt etwas auf einen Platz. Ohne Charakter wird einer angelegt. */
-export async function lege(platz, maske, da = false) {
+export const lege = (platz, maske, da = false) => nacheinander(async () => {
   const c = structuredClone(aktiverCharakter() ?? neu());
   const ersetzt = Boolean(c.plaetze[platz]);
   c.plaetze[platz] = { maske, da };
   if (await sichere(c)) toast(ersetzt ? T`${platzName(platz)} ersetzt im Plan „${c.name}“.` : T`${platzName(platz)} eingetragen im Plan „${c.name}“.`);
   zeichneNeu();
-}
+});
 export function planeUnique(u, platz = null) {
   const wohin = platz ?? platzFuer(u.klasse, aktiverCharakter()?.plaetze ?? {});
   if (!wohin) { toast(T('Dafür gibt es im Planer keinen Platz.')); return null; }
   return lege(wohin, maskeFuerUnique(u));
 }
-export async function planeFertigkeit(f) {
+export const planeFertigkeit = (f) => nacheinander(async () => {
   const c = structuredClone(aktiverCharakter() ?? neu());
   if (c.fertigkeiten.some((x) => x.id === f.id)) { toast(T('Diese Fertigkeit ist schon im Plan.')); return; }
   c.fertigkeiten.push({ id: f.id, helfer: [] });
   if (await sichere(c)) toast(T`„${namen(f)[0]}“ steht jetzt im Plan „${c.name}“.`);
   zeichneNeu();
-}
+});
 
 /** Der Plan zu einer Klasse: der offene, wenn er passt, sonst der erste mit dieser Klasse. */
 export const charakterFuer = (klasse) => { const c = aktiverCharakter(); return c && (!c.klasse || c.klasse === klasse) ? c : liste.find((x) => x.klasse === klasse) ?? null; };
 const planFuer = (klasse) => (klasse ? structuredClone(charakterFuer(klasse.id) ?? neu({ klasse: klasse.id, name: liste.length ? namen(klasse)[0] : T('Mein Charakter') })) : structuredClone(aktiverCharakter() ?? neu()));
-
-// Schnelle Klicks nacheinander abarbeiten, sonst überschreibt einer den anderen.
-let kette = Promise.resolve();
-const nacheinander = (f) => { kette = kette.then(f, f); return kette; };
 
 /** Nimmt eine Fertigkeit in den Plan der Klasse auf oder wieder heraus. */
 export const schalteFertigkeit = (f, klasse) => nacheinander(async () => {
@@ -112,6 +113,9 @@ function beschreibe(maske) {
   return teile.filter(Boolean).join(' · ') || T('Eigene Suche');
 }
 
+/** Öffnet die Suche für einen Platz. Erst beim Klick und nach dem Speichern nachsehen, sonst gilt ein eben eingetipptes Level nicht. */
+const sucheFuer = (platz, name, teil, genau = false) => nacheinander(() => { const c = aktiverCharakter(); starteSuche(genau ? c.plaetze[platz]?.maske ?? teil : teil, { platz, name, level: c.level }, genau); });
+
 function karte([platz, name, arten], c, klasse) {
   const p = c.plaetze[platz];
   const v = ui.vorschlaege[platz];
@@ -124,7 +128,7 @@ function karte([platz, name, arten], c, klasse) {
   if (!p) {
     const art = platz === 'waffe' && klasse ? klasse.waffen[0] : platz === 'nebenhand' ? klasse?.zubehoer[0] ?? 'armour.shield' : arten[0];
     return h('article', { class: 'platz leerplatz', style: `--ort: ${platz}` }, h('div', { class: 'platzname' }, name), h('div', { class: 'platzinhalt' }, symbol(), h('span', { class: 'leise' }, T('noch leer'))),
-      h('div', { class: 'platzknoepfe' }, h('button', { type: 'button', onclick: () => starteSuche({ art, seltenheit: '' }, { platz, name, level: c.level }) }, T('Aussuchen'))));
+      h('div', { class: 'platzknoepfe' }, h('button', { type: 'button', onclick: () => sucheFuer(platz, name, { art, seltenheit: '' }) }, T('Aussuchen'))));
   }
   const u = uniqueZu(p.maske, lage.uniques);
   let link = null;
@@ -134,7 +138,7 @@ function karte([platz, name, arten], c, klasse) {
       u ? h('div', { class: 'klein' }, p.da ? '' : geld(u.preis, lage), h('span', { class: 'leise' }, `${p.da ? '' : ' · '}${u.stufe ? T`ab Level ${u.stufe}` : T('Level nicht angegeben')}`)) : null,
       p.maske.stats.length ? h('ul', { class: 'mods klein' }, p.maske.stats.slice(0, 6).map((s) => h('li', {}, `${statText(s)}${s.min !== null ? ` (${p.da ? '' : T('ab ')}${komma(s.min)})` : ''}`))) : null)),
     h('div', { class: 'platzknoepfe' }, link && !p.da ? h('a', { href: link, target: '_blank', rel: 'noopener noreferrer' }, T('Angebote ↗')) : null,
-      h('button', { type: 'button', onclick: () => starteSuche(p.maske, { platz, name, level: c.level }, true) }, T('Ändern')), h('button', { type: 'button', 'aria-label': T`${name} leeren`, onclick: () => aendere((x) => { delete x.plaetze[platz]; }) }, T('Leeren'))));
+      h('button', { type: 'button', onclick: () => sucheFuer(platz, name, p.maske, true) }, T('Ändern')), h('button', { type: 'button', 'aria-label': T`${name} leeren`, onclick: () => aendere((x) => { delete x.plaetze[platz]; }) }, T('Leeren'))));
 }
 
 function fertigkeitenteil(c, klasse) {
@@ -151,13 +155,13 @@ function vorschlagsteil(c, klasse) {
   const gewaehlt = c.fertigkeiten.map((f) => alleFertigkeiten().find((x) => x.id === f.id)).filter(Boolean);
   const tags = [...new Set(gewaehlt.flatMap((f) => f.tags))].filter((t) => !['area', 'trigger', 'persistent', 'duration', 'buff'].includes(t));
   const feld = h('input', { type: 'text', inputmode: 'decimal', value: ui.budget, placeholder: T('z. B. 20'), 'aria-label': T`Budget in ${waehrungsname('exalted', lage)}`, oninput: (e) => { ui.budget = e.target.value; } });
-  const los = () => {
+  const los = () => nacheinander(() => {
     const w = liesZahl(ui.budget || '0');
     if (!(w > 0) || !lage.kurse.exalted) { toast(T('Bitte ein Budget größer als 0 eintragen.')); return; }
-    ui.vorschlaege = vorschlag(c, klasse, lage.uniques, tags, w / lage.kurse.exalted);
+    ui.vorschlaege = vorschlag(aktiverCharakter(), klasse, lage.uniques, tags, w / lage.kurse.exalted);
     if (!Object.keys(ui.vorschlaege).length) toast(T('Für dieses Budget passt gerade kein Unique auf die leeren Plätze.'));
     zeichneNeu();
-  };
+  });
   const n = Object.keys(ui.vorschlaege).length;
   return h('form', { class: 'kasten', onsubmit: (e) => { e.preventDefault(); los(); } }, h('h4', {}, T('Keine Idee? Lass dir etwas vorschlagen')),
     h('p', { class: 'leise klein' }, tags.length ? T`Sag, was du ausgeben willst. Die App sucht dafür Uniques, die du tragen kannst und die zu deinen Fertigkeiten passen könnten (${tags.slice(0, 6).map(tagName).join(', ')}).` : T('Sag, was du ausgeben willst. Die App sucht dafür Uniques, die du mit deinem Level tragen kannst. Mit eingetragenen Fertigkeiten werden die Vorschläge passender.'), T(' Den Schaden berechnet sie nicht.')),
@@ -173,7 +177,11 @@ function kopf(c) {
   return [klasse ? null : h('div', { class: 'klassenfrage' }, h('strong', {}, T('Welche Klasse spielst du?')), h('div', { class: 'reiter unter' }, daten.klassen.map((x) => h('button', { type: 'button', onclick: () => setze(x.id) }, namen(x, lage.sprache)[0])))),
   h('div', { class: 'felder' }, h('label', { class: 'feld' }, h('span', {}, 'Name'), h('input', { type: 'text', maxlength: '40', value: c.name, onchange: (e) => aendere((x) => { x.name = e.target.value; }) })),
     klasse ? wahl(T('Klasse'), c.klasse, daten.klassen, setze) : null, klasse ? wahl(T('Aufstiegsklasse'), c.aufstieg, klasse.aufstieg, (w) => aendere((x) => { x.aufstieg = w; })) : null,
-    h('label', { class: 'feld' }, h('span', {}, 'Level'), h('input', { type: 'text', inputmode: 'numeric', value: c.level ?? '', placeholder: T('z. B. 25'), onchange: async (e) => { const w = e.target.value.trim() ? liesZahl(e.target.value) : null; if (await aendere((x) => { x.level = w; })) setzeLevel(w); } })))];
+    h('label', { class: 'feld' }, h('span', {}, 'Level'), h('input', { type: 'text', inputmode: 'numeric', value: c.level ?? '', placeholder: T('z. B. 25'), onchange: (e) => {
+      const w = e.target.value.trim() ? liesZahl(e.target.value) : null;
+      if (istLevel(w)) setzeLevel(w); // sofort, denn der nächste Klick öffnet vielleicht schon die Suche oder die Klasse
+      aendere((x) => { x.level = w; });
+    } })))];
 }
 
 const schritt = (nr, titel, text, ...inhalt) => h('section', { class: 'schritt', id: `schritt-${nr}` }, h('h2', {}, h('span', { class: 'nummer', 'aria-hidden': 'true' }, nr), titel), h('p', { class: 'leise' }, text), ...inhalt);
@@ -202,7 +210,7 @@ export async function zeichnePlaner(neueLage) {
     if (!lage.istOffen('planer')) return;
   }
   const c = aktiverCharakter();
-  const anlegen = async () => { const x = neu({ name: liste.length ? T`Charakter ${liste.length + 1}` : T('Mein Charakter') }); if (await sichere(x)) { aktiviere(x); zeichneNeu(); } };
+  const anlegen = () => nacheinander(async () => { const x = neu({ name: liste.length ? T`Charakter ${liste.length + 1}` : T('Mein Charakter') }); if (await sichere(x)) { aktiviere(x); zeichneNeu(); } });
   if (!c) {
     ziel.replaceChildren(h('div', { class: 'leerbild' }, h('h2', {}, T('Plane deinen Charakter')), h('p', {}, T('Der Planer ist ein Einkaufszettel für deinen Charakter: Du suchst aus, was du tragen willst. Die App zeigt, was noch fehlt, was es ungefähr kostet und wo es Angebote gibt.')), h('button', { type: 'button', class: 'haupt', onclick: anlegen }, T('Charakter anlegen'))));
     return;
@@ -215,7 +223,7 @@ export async function zeichnePlaner(neueLage) {
   const extraBelegt = extra.filter(([id]) => c.plaetze[id]).length;
   const extraVorschlag = extra.some(([id]) => ui.vorschlaege[id]);
   ziel.replaceChildren(h('section', { class: 'seite' },
-    h('div', { class: 'reiter', role: 'group', 'aria-label': T('Charaktere') }, liste.map((x) => h('button', { type: 'button', class: x.id === c.id ? 'an' : null, 'aria-pressed': String(x.id === c.id), onclick: () => { aktiviere(x); zeichneNeu(); } }, x.name)), h('button', { type: 'button', onclick: anlegen }, T('+ Neu'))),
+    h('div', { class: 'reiter', role: 'group', 'aria-label': T('Charaktere') }, liste.map((x) => h('button', { type: 'button', class: x.id === c.id ? 'an' : null, 'aria-pressed': String(x.id === c.id), onclick: () => nacheinander(() => { aktiviere(liste.find((y) => y.id === x.id)); zeichneNeu(); }) }, x.name)), h('button', { type: 'button', onclick: anlegen }, T('+ Neu'))),
     h('nav', { class: 'sprungleiste', 'aria-label': T('Schritte') }, [[1, T('Dein Charakter'), klasse ? [namen(klasse, lage.sprache)[0], c.level ? `Level ${c.level}` : null].filter(Boolean).join(', ') : T('Klasse fehlt noch')], [2, T('Ausrüstung'), T`${PLAETZE.slice(0, EXTRA).filter(([p]) => c.plaetze[p]).length} von ${EXTRA} gewählt`], [3, T('Einkaufsliste'), T`${PLAETZE.filter(([p]) => c.plaetze[p] && !c.plaetze[p].da).length} offen`, k.summe ? [' · ', geld(k.summe, lage)] : null]].map(([nr, titel, stand, summe]) =>
       h('button', { type: 'button', onclick: () => $(`schritt-${nr}`).scrollIntoView({ behavior: 'smooth' }) }, h('span', { class: 'nummer', 'aria-hidden': 'true' }, nr), h('span', {}, h('strong', {}, titel), h('span', { class: 'leise klein' }, stand, summe))))),
     schritt(1, T('Dein Charakter'), klasse ? T('Damit die App weiß, was du tragen kannst.') : T('Wähl zuerst deine Klasse, dann weiß die App, was du tragen kannst.'), kopf(c), ...fertigkeitenteil(c, klasse).filter(Boolean)),
@@ -225,7 +233,7 @@ export async function zeichnePlaner(neueLage) {
       h('details', { class: 'mehrplaetze', open: ui.extra || extraVorschlag, ontoggle: (e) => { ui.extra = e.target.open; } }, h('summary', {}, T`Fläschchen, Phiolen und Juwelen${extraBelegt ? T` (${extraBelegt} geplant)` : ''}`), h('div', { class: 'plaetze' }, extra.map((p) => karte(p, c, klasse))))),
     schritt(3, T('Was du noch kaufen musst'), T('Dein Einkaufszettel. Die Preise sind die üblichen, einzelne Angebote können abweichen.'), einkaufsliste(c, k)),
     h('details', { class: 'mehrplaetze', open: ui.notiz || Boolean(c.notiz), ontoggle: (e) => { ui.notiz = e.target.open; } }, h('summary', {}, T('Notiz')), h('textarea', { rows: '4', maxlength: '3000', 'aria-label': T('Notiz'), placeholder: T('Zum Beispiel ein Link zu einem Guide'), onchange: (e) => aendere((x) => { x.notiz = e.target.value; }) }, c.notiz)),
-    h('div', { class: 'absenden' }, h('button', { type: 'button', class: 'drehen', onclick: async () => { const x = { ...structuredClone(c), id: crypto.randomUUID(), name: T`${c.name.slice(0, 32)} Kopie` }; if (await sichere(x)) { aktiviere(x); zeichneNeu(); } } }, T('Charakter kopieren')),
-      h('button', { type: 'button', class: 'leiser', onclick: async () => { if (!confirm(T`„${c.name}“ wirklich löschen?`)) return; try { liste = await api(`/api/charaktere?${new URLSearchParams({ id: c.id })}`, { method: 'DELETE' }); aktiviere(liste[0]); melde(); } catch (e) { melde(e.message); } zeichneNeu(); } }, T('Charakter löschen')))));
+    h('div', { class: 'absenden' }, h('button', { type: 'button', class: 'drehen', onclick: () => nacheinander(async () => { const a = aktiverCharakter(); const x = { ...structuredClone(a), id: crypto.randomUUID(), name: T`${a.name.slice(0, 32)} Kopie` }; if (await sichere(x)) { aktiviere(x); zeichneNeu(); } }) }, T('Charakter kopieren')),
+      h('button', { type: 'button', class: 'leiser', onclick: () => nacheinander(async () => { if (!confirm(T`„${aktiverCharakter().name}“ wirklich löschen?`)) return; try { liste = await api(`/api/charaktere?${new URLSearchParams({ id: c.id })}`, { method: 'DELETE' }); aktiviere(liste[0]); melde(); } catch (e) { melde(e.message); } zeichneNeu(); }) }, T('Charakter löschen')))));
   ziel.scrollTop = scroll;
 }

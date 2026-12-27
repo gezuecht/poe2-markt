@@ -1,8 +1,8 @@
 // Item-Prüfer: kopierten Gegenstand einfügen, Werte einschätzen, ähnliche Angebote suchen.
 import { holeStatIndex, holeWissen } from './daten.js';
 import { $, h, melde, toast } from './dom.js';
-import { namen, zahl } from './format.js';
-import { gegenPlan, guete, liesItem, maskeZuItem, moeglich } from './item.js';
+import { namen, umgerechnet, zahl } from './format.js';
+import { gegenPlan, guete, liesItem, liesWare, maskeZuItem, moeglich } from './item.js';
 import { bild, geld } from './karten.js';
 import { PLAETZE, maskeFuerUnique, platzFuer, platzName } from './plan.js';
 import { SELTENHEITEN, WERTE, klassenZu, suchlink, wertebereich } from './suche.js';
@@ -18,6 +18,7 @@ const HERKUNFT = { implicit: T('Grundeigenschaft'), augment: 'Rune', enchant: T(
 export const istItemtext = (t) => /^\s*(Item Class|Gegenstandsklasse|Rarity|Seltenheit): /.test(t);
 
 export async function pruefeText(text) {
+  if (text === p.text && p.item) return; // dasselbe Item nochmal: die Auswahl bleibt, wie sie ist
   Object.assign(p, { text, item: null, fehler: '' });
   if (!text.trim()) return;
   try {
@@ -61,7 +62,8 @@ function eigenschaftsliste(item, unique) {
     const doppelt = item.eigenschaften.some((x, n) => n !== i && x.art === 'explicit' && e.art === 'explicit' && x.stat === e.stat);
     return h('li', {}, h('label', {}, h('input', { type: 'checkbox', checked: p.gewaehlt.includes(i), onchange: (ev) => { p.gewaehlt = ev.target.checked ? [...p.gewaehlt, i] : p.gewaehlt.filter((n) => n !== i); zeichneNeu(); } }),
       h('span', {}, h('span', { class: `modtext ${e.art}` }, e.text), HERKUNFT[e.art] ? h('span', { class: 'leise klein' }, ` (${HERKUNFT[e.art]})`) : null)), einordnung(e, bereich, doppelt && !unique));
-  }), item.unbekannt.map((t) => h('li', { class: 'leise' }, h('span', { class: 'modtext' }, t), h('div', { class: 'klein' }, T('Nicht erkannt, wird bei der Suche weggelassen.')))));
+  }), item.unbekannt.map((t) => h('li', { class: 'leise' }, h('span', { class: 'modtext' }, t), h('div', { class: 'klein' }, T('Dafür hat die App keinen Suchfilter, die Suche lässt es weg.')))),
+    item.verdeckt ? h('li', { class: 'leise' }, T`Noch nicht enthüllt: ${item.verdeckt} entweihte Eigenschaft(en). Was es wird, zeigt sich erst im Spiel.`) : null);
 }
 
 /** Der geplante Platz, den dieser Gegenstand erfüllt, sonst der erste freie passende. */
@@ -105,7 +107,7 @@ function ergebnis(item) {
     : item.seltenheit === 'unique' ? h('p', { class: 'warnung' }, T('Für dieses Unique steht gerade kein Preis in der Liste.')) : null,
   planvergleich(item),
   werte.length ? h('div', { class: 'werteliste' }, werte.map(([id, name]) => h('label', { class: 'haken' }, h('input', { type: 'checkbox', checked: p.werte.includes(id), onchange: (e) => { p.werte = e.target.checked ? [...p.werte, id] : p.werte.filter((x) => x !== id); zeichneNeu(); } }), h('span', {}, `${name}: `, h('strong', {}, zahl(item.werte[id])))))) : null,
-  item.eigenschaften.length || item.unbekannt.length ? [h('h3', { class: 'gruppentitel' }, T('Eigenschaften')), eigenschaftsliste(item, unique)] : null,
+  item.eigenschaften.length || item.unbekannt.length || item.verdeckt ? [h('h3', { class: 'gruppentitel' }, T('Eigenschaften')), eigenschaftsliste(item, unique)] : null,
   item.eigenschaften.length && !unique ? h('p', { class: 'leise klein' }, T('Die Note vergleicht mit dem, was dieser Grundgegenstand auf seiner Gegenstandsstufe haben kann. Kombinierte Eigenschaften fallen naturgemäß niedriger aus. Sie sagt nichts über den Preis.')) : null,
   h('div', { class: 'kasten' }, h('h3', {}, unique ? T('Gleiche Angebote suchen') : T('Was kostet so etwas? Ähnliche Angebote suchen')),
     h('p', { class: 'leise klein' }, T('Gesucht wird nach allem, was angehakt ist. Weniger Haken ergeben mehr Treffer.')),
@@ -115,6 +117,18 @@ function ergebnis(item) {
       h('button', { type: 'button', class: 'drehen', onclick: () => starteSuche(maske, null, true) }, T('In der Suche anpassen')),
       platz ? h('button', { type: 'button', class: 'drehen', onclick: () => lage.lege(platz, unique ? maskeFuerUnique(unique) : maskeZuItem(item, { gewaehlt: item.eigenschaften.flatMap((e, i) => (e.art === 'explicit' ? [i] : [])), anteil: 1, gleicheBasis: true, werte: item.werte.dps ? ['dps'] : [] }), true) }, T('Als vorhanden in den Planer')) : null)),
   ].flat().filter(Boolean);
+}
+
+/** Alles mit festem Preis: der Preis und bei einem Stapel, was er zusammen wert ist. */
+function warenpreis({ ware, anzahl }) {
+  // Eine Chaossphäre kostet nicht „1 Chaossphäre“: Währung steht immer in einer anderen Währung.
+  const preis = (wert, stapel) => {
+    const e = umgerechnet(wert, lage.einheit, lage.kurse).einheit;
+    return geld(wert, lage, ware.key !== `Currency:${e}` ? { stapel } : { stapel, ganze: true, einheit: e === 'exalted' ? 'chaos' : 'exalted' });
+  };
+  return [h('div', { class: 'pruefkopf' }, bild(ware.bild, namen(ware)[0], 'kartenbild'), h('div', {}, h('h2', {}, namen(ware)[0]), anzahl > 1 ? h('div', { class: 'leise' }, T`${zahl(anzahl)} Stück`) : null)),
+    h('div', { class: 'kasten' }, h('span', { class: 'leise klein' }, anzahl > 1 ? T('üblicher Preis für ein Stück') : T('üblicher Preis')), h('div', { class: 'hauptpreis' }, preis(ware.preis, true)),
+      anzahl > 1 ? [h('span', { class: 'leise klein' }, T('dein Stapel zusammen')), h('div', { class: 'hauptpreis' }, preis(ware.preis * anzahl))] : null)];
 }
 
 export function zeichnePruefer(neueLage) {
@@ -131,7 +145,8 @@ export function zeichnePruefer(neueLage) {
   };
   const scroll = $('inhalt').scrollTop;
   $('inhalt').replaceChildren(h('section', { class: 'seite pruefseite' },
-    h('div', { class: 'einfuegen' }, h('h2', {}, T('Item prüfen')), h('ol', { class: 'schritte' }, h('li', {}, T('Im Spiel mit der Maus auf das Item zeigen.')), h('li', {}, h('kbd', {}, T('Strg')), ' + ', h('kbd', {}, 'C'), T(' drücken.')), h('li', {}, T('Hier in der App '), h('kbd', {}, T('Strg')), ' + ', h('kbd', {}, 'V'), T(' drücken, egal wo.'))),
+    h('div', { class: 'einfuegen' }, h('h2', {}, T('Item prüfen')), h('ol', { class: 'schritte' }, h('li', {}, T('Im Spiel mit der Maus auf das Item zeigen.')), h('li', {}, h('kbd', {}, T('Strg')), ' + ', h('kbd', {}, 'C'), T(' drücken.')), lage.taste ? h('li', {}, h('kbd', {}, lage.taste), T(' drücken, dann steht es hier.')) : h('li', {}, T('Hier in der App '), h('kbd', {}, T('Strg')), ' + ', h('kbd', {}, 'V'), T(' drücken, egal wo.'))),
+      lage.kombi ? h('p', { class: 'leise' }, T('Mit dem Gamepad: Item auswählen, dann '), h('kbd', {}, lage.kombi), T(' drücken. Das Kopieren übernimmt die App.')) : null,
       feld, h('div', { class: 'absenden' }, h('button', { type: 'button', class: 'haupt', onclick: ausAblage }, T('Aus Zwischenablage einfügen')), h('button', { type: 'button', class: 'leiser', onclick: () => { Object.assign(p, { text: '', item: null, fehler: '' }); zeichneNeu(); } }, T('Leeren'))),
       h('p', { class: 'leise klein' }, T('Deutsche und englische Items gehen beide. Der Text bleibt auf deinem PC, erst der Knopf „Ähnliche Angebote“ öffnet die Handelsseite.'))),
     h('div', { id: 'pruefergebnis', 'aria-live': 'polite' })));
@@ -140,6 +155,7 @@ export function zeichnePruefer(neueLage) {
 }
 
 function zeichneErgebnis() {
-  $('pruefergebnis')?.replaceChildren(...(p.fehler ? [h('p', { class: 'warnung' }, p.fehler)] : p.item ? ergebnis(p.item)
-    : [h('div', { class: 'leerbild' }, h('h2', {}, T('Was ist mein Fund wert?')), h('p', {}, T('Bei Uniques siehst du den üblichen Preis, bei allem anderen, wie gut die Werte sind, und du findest ähnliche Angebote mit einem Klick.')))]));
+  const ware = p.text && liesWare(p.text, lage.items.filter((i) => i.art === 'boerse'));
+  $('pruefergebnis')?.replaceChildren(...(ware ? warenpreis(ware) : p.fehler ? [h('p', { class: 'warnung' }, p.fehler)] : p.item ? ergebnis(p.item)
+    : [h('div', { class: 'leerbild' }, h('h2', {}, T('Was ist mein Fund wert?')), h('p', {}, T('Bei Uniques, Währung, Runen und Gemmen siehst du den üblichen Preis, bei anderer Ausrüstung, wie gut die Werte sind. Ähnliche Angebote findest du mit einem Klick.')))]));
 }

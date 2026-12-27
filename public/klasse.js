@@ -1,10 +1,11 @@
 // Klassen-Bereich: Fertigkeiten, passende Ausrüstung und Aufstiegsklassen.
 import { holeKlassen, holeWissen } from './daten.js';
-import { $, fliege, h, liesZahl, melde, mitTipp, speicher } from './dom.js';
+import { $, fliege, h, liesZahl, melde, nachKlick, mitTipp, speicher } from './dom.js';
 import { namen, passt, suchtext, weich } from './format.js';
 import { bild, buildkasten, geld, glut, uniqueKarte } from './karten.js';
 import { besteBasen, bewerte, filterTags, levelplan, passendeFertigkeiten, tagName, uniquesFuerKlasse } from './passend.js';
 import { ARTEN, artZuKlasse, klassenZu, leereMaske, suchlink } from './suche.js';
+import { istLevel } from './plan.js';
 import { holeLevel, setzeLevel, starteSuche } from './suchmaske.js';
 import { T } from './sprache.js';
 
@@ -24,6 +25,7 @@ export function setzeKlasse(id) { if (id !== k.id) Object.assign(k, { id, tag: n
 
 const klasse = () => daten.klassen.find((x) => x.id === k.id);
 const zeichneNeu = () => zeichneKlasse(lage);
+const neuFallsOffen = () => { if (lage.istOffen('klasse')) zeichneNeu(); };
 const plan = () => lage.charakterFuer(k.id);
 const alleFertigkeiten = () => [...daten.klassen.flatMap((x) => x.vonSelbst), ...daten.fertigkeiten];
 /** Die Fertigkeiten, die man gerade benutzt; sie stehen im Plan der Klasse. */
@@ -44,8 +46,8 @@ function levelfeld() {
   return h('label', { class: 'feld levelfeld' }, h('span', {}, T('Mein Level')), h('input', { type: 'text', inputmode: 'numeric', autocomplete: 'off', value: holeLevel() ?? '', placeholder: T('z. B. 25'),
     onchange: (e) => {
       const w = e.target.value.trim() ? liesZahl(e.target.value) : null;
-      if (w !== null && !(Number.isInteger(w) && w >= 1 && w <= 100)) { melde(T('Bitte ein Level von 1 bis 100 eingeben.')); e.target.value = holeLevel() ?? ''; return; }
-      melde(); setzeLevel(w); zeichneNeu();
+      if (!istLevel(w)) { melde(T('Bitte ein Level von 1 bis 100 eingeben.')); e.target.value = holeLevel() ?? ''; return; }
+      melde(); setzeLevel(w); nachKlick(neuFallsOffen);
     } }));
 }
 

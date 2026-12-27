@@ -17,6 +17,7 @@ Merkliste, Charaktere und Anmeldung bleiben erhalten. Welche Version du hast, st
 - **Lootfilter:** Klasse und Menge wählen. Wertvolles sticht heraus, Schrott verschwindet. Auf Wunsch einzeln einstellbar: Gemmen, Währung, Juwelen, Waffen, Größe, Töne und eigene Regeln.
 - **Planer, Item-Prüfer, Merkliste, Tauschrechner** und ein Bereich zum Nachschlagen von Fertigkeiten, Runen und Begriffen.
 - **Vor dem Spiel:** F4 oder beide Gamepad-Sticks holen die App nach vorn und wieder weg.
+- **Preis-Check:** im Spiel Strg+C auf ein Item, dann F4, und die App zeigt, was es wert ist. Mit dem Gamepad reichen beide Sticks.
 
 ![Meine Klasse](docs/bilder/de-klasse.png)
 ![Lootfilter](docs/bilder/de-loot.png)
@@ -29,7 +30,7 @@ ganz, dann läuft die App auf diesem PC nicht.
 
 ### Was die App tut und was nicht
 
-- Sie läuft getrennt vom Spiel, schickt nichts an das Spiel und ändert keine Spieldateien. Der Lootfilter wird nur auf deinen Klick in deinen Dokumente-Ordner von Path of Exile 2 geschrieben.
+- Sie läuft getrennt vom Spiel und ändert keine Spieldateien. Ans Spiel geht nur eine einzige Taste: Drückst du am Gamepad beide Sticks, drückt die App einmal Strg+C, damit das Spiel das ausgewählte Item kopiert. Der Lootfilter wird nur auf deinen Klick in deinen Dokumente-Ordner von Path of Exile 2 geschrieben.
 - Die Handelsseite wird nur angezeigt. Die App liest dort nichts aus und klickt nichts an. Du meldest dich dort selbst an; die Anmeldung speichert der Browser-Baustein auf deinem PC im Ordner `daten`. Gib diesen Ordner nie weiter.
 - Kein Konto, keine Nachverfolgung, keine Werbung. Merkliste, Suchen und Charaktere bleiben auf deinem PC.
 - Sie lädt die Preise von dieser Projektseite (stündlich von poe.ninja geholt, bei einer Störung direkt von dort), Bilder von poe.ninja, Börsenhistorie und Bilder von Grinding Gear Games und Spieldaten von RePoE. Außerdem fragt sie GitHub, ob es eine neue Version gibt.
@@ -54,6 +55,7 @@ Windows 10 or 11 (64-bit), no administrator rights needed. The app starts in Ger
 - **Loot filter:** choose your class and how much you want to see. Valuable drops stand out, junk disappears. If you like, set gems, currency, jewels, weapons, size, sounds and your own rules one by one.
 - **Planner, item check, watchlist, exchange calculator** and a place to look up skills, runes and terms.
 - **In front of the game:** F4 or both gamepad sticks bring the app up and hide it again.
+- **Price check:** press Ctrl+C on an item in the game, then F4, and the app shows what it is worth. With a gamepad, pressing both sticks is enough.
 
 ![My class](docs/bilder/en-klasse.png)
 ![Loot filter](docs/bilder/en-loot.png)
@@ -65,7 +67,7 @@ info", then "Run anyway". "Smart App Control" blocks unsigned programs completel
 
 ### What the app does and does not do
 
-- It runs separately from the game. It sends nothing to the game and changes no game files. The loot filter is only written to your Path of Exile 2 documents folder when you click the button.
+- It runs separately from the game and changes no game files. It sends the game a single key press only: when you press both sticks on the gamepad, the app presses Ctrl+C once so the game copies the selected item. The loot filter is only written to your Path of Exile 2 documents folder when you click the button.
 - The trade site is only displayed. The app reads nothing there and clicks nothing. You sign in to the site yourself; that sign-in is stored by the browser component on your PC, in the `daten` folder. Never share that folder.
 - No account, no tracking, no ads. Watchlist, searches and characters stay on your PC.
 - It downloads prices from this project page (fetched hourly from poe.ninja, or directly from there if that fails), images from poe.ninja, exchange history and images from Grinding Gear Games and game data from RePoE. It also asks GitHub whether there is a new version.

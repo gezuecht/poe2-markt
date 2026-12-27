@@ -7,16 +7,17 @@ import path from 'node:path';
 import { BASIS, Boerse, verdichte } from '../lib/boerse.mjs';
 import { KATEGORIEN, Katalog, leitwaehrung, saeubere, spannen, wandleBoerse, wandleItems } from '../lib/katalog.mjs';
 import { Merkliste, pruefeEintrag } from '../lib/merkliste.mjs';
+import { holeJson, schreibeAtomar } from '../lib/netz.mjs';
 import { Versionen, adressen, istNeuer } from '../lib/projekt.mjs';
 import { bestaendigkeit, fasseZusammen, rechne, vergleiche } from '../lib/tausch.mjs';
 import { baueStats } from '../lib/stats.mjs';
 import { Suchen } from '../lib/suchen.mjs';
 import { anfrage, istLeer, klassenZu, leereMaske, passendeUniques, pruefeMaske, statPasst, suchlink } from '../public/suche.js';
-import { baueWoerterbuch, Satzbau, uebersetze } from '../lib/texte.mjs';
+import { baueWoerterbuch, namenslisten, Satzbau, uebersetze, verbinde } from '../lib/texte.mjs';
 import { baueKlassen } from '../lib/klassen.mjs';
 import { besteBasen, bewerte, levelplan, passendeFertigkeiten, uniquesFuerKlasse } from '../public/passend.js';
 import { Charaktere } from '../lib/charaktere.mjs';
-import { baueStatIndex, findeStat, gegenPlan, guete, liesItem, liesWert, maskeZuItem, moeglich } from '../public/item.js';
+import { baueStatIndex, findeStat, gegenPlan, guete, liesItem, liesWare, liesWert, maskeZuItem, moeglich } from '../public/item.js';
 import { hinweise, kosten, leererCharakter, maskeFuerUnique, platzFuer, pruefeCharakter, vorschlag } from '../public/plan.js';
 import { handelsadresse, setzeHandelsnamen } from '../public/handel.js';
 import { EN, T, komma, statText, uebersetzt } from '../public/sprache.js';
@@ -261,10 +262,40 @@ test('Stats: deutsche Texte, gleiche Texte zusammengefasst', () => {
     { ids: ['ohne'], English: [f('x')] },
   ];
   const de = [{ ids: ['s'], German: [f('{0} zu Wille')] }, { ids: ['v'], German: [f('{0}% erhöhtes Tempo', [{ min: 1 }]), f('{0}% verringertes Tempo', [{ max: -1 }])] }];
-  assert.deepEqual(baueStats(en, de), [
+  assert.deepEqual(baueStats(verbinde(en, de)), [
     { art: 'explicit', de: '# zu Wille', en: '# to Spirit', ids: ['explicit.a', 'explicit.b'], weitere: ['fractured.a'] },
     { art: 'explicit', de: '#% erhöhtes Tempo', en: '#% increased Speed', ids: ['explicit.c'], weitere: [] },
   ]);
+});
+
+test('Stats: Mehrzahl, verringerte Werte und der Text der Tafeln gehören zur selben Eigenschaft', () => {
+  const f = (string, condition = [{}], index_handlers = [[]]) => ({ string, condition, index_handlers });
+  const t = (id, text) => ({ id, type: 'explicit', text });
+  const paar = (ids, en, de, trade_stats) => ({ ids, English: en, German: de, trade_stats });
+  const eins = [{ min: 1, max: 1 }];
+  const l = baueStats([
+    paar(['p'], [f('{0}% increased Packs in Map', [{ min: 1 }])], [f('{0}% mehr Gruppen in der Karte', [{ min: 1 }])], [t('explicit.p', '#% increased Packs in Map')]),
+    paar(['p'], [f('{0}% increased Packs in Area', [{ min: 1 }])], [f('{0}% mehr Gruppen im Gebiet', [{ min: 1 }])], [t('explicit.p', '#% increased Packs in Area')]),
+    paar(['c'], [f('Has {0} [Charm] Slot', eins), f('Has {0} [Charm] Slots', [{ min: 2 }])], [f('Hat {0} Phiolen-Platz', eins), f('Hat {0} Phiolen-Plätze', [{ min: 2 }])], [t('explicit.c', 'Has # Charm Slot')]),
+    paar(['b'], [f('Loads an additional bolt', eins), f('Loads {0} additional bolts', [{ min: 2 }])], [f('Lädt einen zusätzlichen Bolzen', eins), f('Lädt {0} zusätzliche Bolzen', [{ min: 2 }])], [t('explicit.b', 'Loads an additional bolt')]),
+    paar(['r'], [f('Penetrates {0}% Resistance', [{ min: 1 }]), f('Resistance is {0}% higher', [{ max: -1 }], [['negate']])], null, [t('explicit.r', 'Penetrates #% Resistance')]),
+    paar(['j', 'n'], [f('Blood of {1}', [...eins, {}]), f('Deeds of {1}', [{ min: 2, max: 2 }, {}])], null, [t('explicit.j|2', 'Deeds of #')]),
+  ]);
+  assert.deepEqual(l.map((s) => [s.de ?? s.en, s.ids.join()]), [['#% mehr Gruppen in der Karte', 'explicit.p'], ['Hat # Phiolen-Platz', 'explicit.c'], ['Lädt einen zusätzlichen Bolzen', 'explicit.b'], ['Penetrates #% Resistance', 'explicit.r'], ['Deeds of #', 'explicit.j|2']]);
+  const index = baueStatIndex(l);
+  const lies = (z) => { const e = findeStat(z, 'explicit', index); return e && [e.stat.ids[0], e.wert]; };
+  assert.deepEqual(['7% increased Packs in Map', '7% mehr Gruppen im Gebiet', 'Has 2 Charm Slots', 'Hat 3 Phiolen-Plätze', 'Loads 2 additional bolts', 'Lädt einen zusätzlichen Bolzen', 'Resistance is 9% higher', 'Blood of 5'].map(lies),
+    [['explicit.p', 7], ['explicit.p', 7], ['explicit.c', 2], ['explicit.c', 3], ['explicit.b', null], ['explicit.b', null], ['explicit.r', -9], null]);
+});
+
+test('Stats: Der genaue Text geht vor, auch wenn die Tafeln dieselbe Kennung anders nennen', () => {
+  const paar = (id, en, trade) => ({ ids: [id], English: [{ string: en, condition: [{}], index_handlers: [[]] }], German: null, trade_stats: trade.map((x) => ({ id: `explicit.${x}`, type: 'explicit', text: en.replace('{0}', '#') })) });
+  for (const kennungen of [['person', 'karte'], ['karte', 'person']]) {
+    const index = baueStatIndex(baueStats([paar('m', '{0}% increased Experience gain in Map', ['karte']), paar('e', '{0}% increased Experience gain', kennungen)]));
+    const ids = (z) => findeStat(z, 'explicit', index).stat.ids;
+    assert.deepEqual(ids('20% increased Experience gain').toSorted(), ['explicit.karte', 'explicit.person']);
+    assert.deepEqual(ids('20% increased Experience gain in Map'), ['explicit.karte']);
+  }
 });
 
 test('Suche: Anfrage an die Handelsseite, Preis und Handelsart', () => {
@@ -330,7 +361,7 @@ test('Suche: DPS und andere Werte sieben auch die Unique-Liste', () => {
   // Runen zählen nur beim Höchstwert, und nur das stärkste Element: (20+34)/2 + (18+30)/2 bzw. (2+60)/2
   const agnar = spannen([p('Physical Damage: (15-20)-(25-34)'), p('Cold Damage: (3-18)-(5-30)', true), p('Lightning Damage: (1-2)-(30-60)', true), p('Chaos Damage: 19-29', true), p('Attacks per Second: (1.25-1.5)')]);
   assert.deepEqual([agnar.dps, agnar.pdps, agnar.edps], [[25, 87], [25, 40.5], [0, 46.5]]);
-  assert.deepEqual(spannen([p('Armour: (294-401)'), p('Energy Shield: 10', true), p('Runic Ward: 5')]), { ruestung: [294, 401], schild: [0, 10] });
+  assert.deepEqual(spannen([p('Armour: (294-401)'), p('Energy Shield: 10', true), p('Runic Ward: 5')]), { ruestung: [294, 401], schild: [0, 10], runenschutz: [5, 5] });
   assert.deepEqual(spannen(undefined), {});
   const u = (name, sp, mod = 'X') => ({ name, basis: 'B', klasse: 'Two Hand Mace', stufe: 1, preis: 1, verderbt: false, spannen: sp, mods: { implizit: [], explizit: [{ text: mod }] } });
   const l = [u('stark', hammer), u('schwach', agnar), u('Stab ohne Angriff', {}), u('Zepter', {}, '+(30-40) to Spirit')];
@@ -362,12 +393,41 @@ test('Texte: Eigenschaften übersetzen', () => {
     { ids: ['a'], German: [f('{0} zu Wille')] }, { ids: ['b'], German: [f('{0}% erhöhte Angriffsgeschwindigkeit pro 10 Geschick')] },
     { ids: ['c'], German: [f('Schaden: {1} statt {0}')] }, { ids: ['d'], German: [f('{0}% erhöhtes X', [{ min: 1 }]), f('{0}% verringertes X', [{ max: -1 }])] },
   ];
-  const b = baueWoerterbuch(en, de);
+  const b = baueWoerterbuch(verbinde(en, de));
   assert.equal(uebersetze('+(30-40) to [Spirit|Spirit]', b), '+(30-40) zu Wille');
   assert.equal(uebersetze('1.5% increased Attack Speed per 10 Dexterity', b), '1,5% erhöhte Angriffsgeschwindigkeit pro 10 Geschick');
   assert.equal(uebersetze('Adds (1-2) to 9 Damage', b), 'Schaden: 9 statt (1-2)');
   assert.equal(uebersetze('5% reduced X', b), '5% verringertes X');
   assert.equal(uebersetze('Something else', b), null);
+});
+
+test('Texte: Namen in Sätzen kommen aus der Liste des Spiels', () => {
+  const namen = namenslisten({ gemme: { type: 'relational', values: { 1: 'Archmage', 2: '[Ball|Fire Ball]', 3: 'Twice', 4: 'Twice' } }, minute: { type: 'int', divisor: 60 } }, { gemme: { values: { 1: 'Erzmagier', 2: '[Ball|Feuerball]', 3: 'Einmal', 4: 'Zweimal' } } });
+  const satz = (string, index_handlers) => [{ string, condition: [{}, {}], index_handlers }];
+  const b = baueWoerterbuch([
+    { ids: ['s', 't'], English: satz('+{0} to Level of all {1} Skills', [[], ['gemme']]), German: satz('+{0} zur Stufe aller {1} Fertigkeiten', [[], ['gemme']]) },
+    { ids: ['m'], English: satz('{0} to maximum Mana', [[]]), German: satz('{0} zu maximalem Mana', [[]]) },
+  ], namen);
+  const u = (t) => uebersetze(t, b);
+  assert.equal(u('+(1-2) to Level of all Archmage Skills'), '+(1-2) zur Stufe aller Erzmagier Fertigkeiten');
+  assert.equal(u('+1 to Level of all [Ball|Fire Ball] Skills'), '+1 zur Stufe aller Feuerball Fertigkeiten');
+  assert.equal(u('+1 to Level of all Twice Skills'), null, 'mehrdeutige Namen nicht raten');
+  assert.equal(u('+1 to Level of all Unheard Of Skills'), null, 'unbekannte Namen nicht raten');
+  assert.equal(u('Small Passive Skills in Radius also grant +8 to maximum Mana'), 'Kleine Passive im Radius gewähren auch: +8 zu maximalem Mana');
+  assert.equal(u('Notable Passive Skills in Radius also grant something else'), null);
+});
+
+test('Texte: feste Zahlen müssen genau stimmen', () => {
+  const paar = (en, de) => ({ ids: [en], English: [{ string: en, condition: [{}] }], German: [{ string: de, condition: [{}] }] });
+  const b = baueWoerterbuch([
+    paar('25% chance to Bleed', '25% Chance auf Bluten'), paar('{0}% chance to Bleed', '{0}% Chance auf Bluten'),
+    paar('{0}% Speed per 20 [Dexterity]', '{0}% Tempo pro 20 Geschick'), paar('{0}% Speed per 10 [Dexterity]', '{0}% Tempo pro 10 Geschick'),
+    paar('Spread within 1.5 metres for 0.5 seconds', 'Verbreitet 1 Sekunde innerhalb von 0.5 Metern'), paar('{0}% Damage per 5 Dexterity', '{0}% Schaden pro 10 Geschick'),
+  ]);
+  const u = (t) => uebersetze(t, b);
+  assert.deepEqual(['25% chance to Bleed', '50% chance to Bleed', '(15-25)% chance to Bleed'].map(u), ['25% Chance auf Bluten', '50% Chance auf Bluten', '(15-25)% Chance auf Bluten']);
+  assert.deepEqual(['1% Speed per 10 Dexterity', '2% Speed per 20 Dexterity', '3% Speed per 30 Dexterity'].map(u), ['1% Tempo pro 10 Geschick', '2% Tempo pro 20 Geschick', null]);
+  assert.deepEqual(['Spread within 1.5 metres for 0.5 seconds', '4% Damage per 5 Dexterity'].map(u), [null, null], 'veraltete deutsche Sätze mit anderen Zahlen');
 });
 
 test('Texte: Stat-Werte ausschreiben', () => {
@@ -428,7 +488,19 @@ test('Item-Leser: Deutsch, Englisch, Werte und Unbekanntes', () => {
   assert.deepEqual([en.basis.name, en.werte.dps, en.eigenschaften[0].wert], ['Shortbow', 30, -20]);
   assert.equal(liesItem('Gegenstandsklasse: Ringe\nSeltenheit: Selten\nX\nPrismatischer Ring\n--------\nGegenstandsstufe: 5', LESER).basis, null, 'unbekannte Grundgegenstände nicht raten');
   assert.throws(() => liesItem('hallo', LESER), /kopierten Gegenstand/);
+  const offen = liesItem('Gegenstandsklasse: Ringe\nSeltenheit: Selten\nX\nRubinring\n--------\nRunenschutz: 57 (augmented)\n--------\nGegenstandsstufe: 80\n--------\n+90 zu maximalem Leben\nEntweihtes Präfix\nEntweihtes Suffix\nVermächtnis von Gold(...) — Nicht skalierbarer Wert', LESER);
+  assert.deepEqual([offen.werte.runenschutz, offen.verdeckt, offen.unbekannt], [57, 2, ['Vermächtnis von Gold']], 'nicht enthüllte Eigenschaften sind kein unbekannter Text');
   assert.equal(findeStat('+5 to Life per 20 Dexterity', 'explicit', LESER.index), null, 'feste Zahlen müssen stimmen');
+});
+
+test('Item-Leser: Währung, Runen und Gemmen finden ihren Preis', () => {
+  const waren = [{ name: 'Divine Orb', de: 'Göttliche Sphäre' }, { name: 'Uncut Skill Gem (Level 19)', de: 'Ungeschnittene Fertigkeitengemme (Stufe 19)' }, { name: 'Ohne deutschen Namen' }];
+  const lies = (text) => { const w = liesWare(text, waren); return w && [w.ware.name, w.anzahl]; };
+  assert.deepEqual(lies('Gegenstandsklasse: Stapelbare Währung\r\nSeltenheit: Währung\r\nGöttliche Sphäre\r\n--------\r\nStapelgröße: 1.234/20\r\n--------'), ['Divine Orb', 1234]);
+  assert.deepEqual(lies('Item Class: Uncut Skill Gems\nRarity: Currency\nUncut Skill Gem (Level 19)\n--------\nCreates a Skill Gem or Level an existing gem to level 19'), ['Uncut Skill Gem (Level 19)', 1]);
+  assert.equal(lies('Item Class: Rings\nRarity: Rare\nDoom Loop\nRuby Ring'), null);
+  assert.equal(lies('Göttliche Sphäre'), null, 'nur aus dem Spiel kopierte Texte');
+  assert.throws(() => liesItem('Item Class: Stackable Currency\nRarity: Currency\nNeues Ding', LESER), /kein Preis/);
 });
 
 test('Item-Prüfer: möglicher Bereich, Note, Suche, Planvergleich', () => {
@@ -615,6 +687,25 @@ test('Lootfilter: speichert nur die eigene Datei im Spielordner', async (t) => {
   assert.equal(await spielordner({ USERPROFILE: daten }), null);
 });
 
+/** Die Muster aller T`…` im Code, Einsetzungen als {0}, {1} …; auch verschachtelte. */
+function vorlagen(code) {
+  const muster = [];
+  for (const { index } of code.matchAll(/\bT`/g)) {
+    let text = '';
+    let nr = 0;
+    let i = index + 2;
+    for (; code[i] !== '`'; i++) {
+      if (!code.startsWith('${', i)) { text += code[i]; continue; }
+      let tiefe = 1;
+      for (i += 2; tiefe; i++) { if (code[i] === '{') tiefe++; else if (code[i] === '}') tiefe--; }
+      text += `{${nr++}}`;
+      i--;
+    }
+    muster.push(text);
+  }
+  return muster;
+}
+
 test('Sprache: Jeder Text der Oberfläche hat eine englische Fassung mit denselben Platzhaltern', async () => {
   const platzhalter = (x) => [...x.matchAll(/\{\d+\}/g)].map(([p]) => p).sort().join();
   for (const [de, en] of Object.entries(EN)) assert.equal(platzhalter(en), platzhalter(de), de);
@@ -622,11 +713,62 @@ test('Sprache: Jeder Text der Oberfläche hat eine englische Fassung mit denselb
   let anzahl = 0;
   for (const datei of (await readdir(ordnerPublic)).filter((d) => d.endsWith('.js') && d !== 'sprache.js')) {
     const code = await readFile(new URL(datei, ordnerPublic), 'utf8');
-    for (const [, text] of code.matchAll(/\bT\('((?:[^'\\]|\\.)*)'\)/g)) { anzahl++; assert.notEqual(uebersetzt(text.replace(/\\n/g, '\n')), null, `${datei}: ${text}`); }
+    for (const text of [...[...code.matchAll(/\bT\('((?:[^'\\]|\\.)*)'\)/g)].map((m) => m[1]), ...vorlagen(code)]) { anzahl++; assert.notEqual(uebersetzt(text.replace(/\\n/g, '\n')), null, `${datei}: ${text}`); }
   }
-  assert.ok(anzahl > 400);
+  assert.ok(anzahl > 550);
+  assert.deepEqual(vorlagen('x(T`a ${b({ c: 1 })} d${e ? T` f ${g}` : \'\'}`)'), ['a {0} d{1}', ' f {0}']);
   assert.equal(T`ab Level ${5}`, 'ab Level 5');
   assert.equal(uebersetzt(' ab Level {0}'), ' from level {0}');
   assert.equal(komma(1.5), '1,5');
   assert.equal(statText({ text: '# zu Wille', en: '# to Spirit' }), '# zu Wille');
+});
+
+test('Item-Prüfer: Kommawerte und Bedarf ohne Level', () => {
+  const lies = (bedarf) => liesItem(`Item Class: Bows\nRarity: Rare\nA\nShortbow\n--------\nPhysical Damage: 100-111\nCritical Hit Chance: 7.85%\nAttacks per Second: 1.85\n--------\n${bedarf}\n--------\nItem Level: 5`, LESER);
+  const m = maskeZuItem(lies('Requires: Level 26, 43 (augmented) Int'), { gewaehlt: [], anteil: 1, werte: ['aps', 'crit', 'dps'] });
+  assert.deepEqual([m.werte.aps.min, m.werte.crit.min, m.werte.dps.min], [1.85, 7.85, 195]);
+  assert.match(decodeURIComponent(suchlink('Standard', m)), /"aps":\{"min":1\.85/);
+  assert.deepEqual(['Requires: Level 26, 43 (augmented) Int', 'Erfordert: Stufe 45', 'Requires: 113 Intelligence', 'Erfordert: 78 (nicht erfüllt) Intelligenz'].map((b) => lies(b).level), [26, 45, null, null]);
+});
+
+test('Planer: neben eine Zweihandwaffe kommt kein Vorschlag, ungültiges Level wird abgelehnt', () => {
+  const u = (name, klasse, preis) => ({ name, basis: `${name}-B`, klasse, stufe: 1, preis, angebote: 50, verderbt: false, attribute: [], mods: { implizit: [], explizit: [{ text: 'x' }] } });
+  const l = [u('Stab', 'Staff', 5), u('Zauberstab', 'Wand', 1), u('Fokus', 'Focus', 1), u('Bogen', 'Bow', 5), u('Köcher', 'Quiver', 1)];
+  const schlage = (waffen, zubehoer, plaetze = {}) => Object.values(vorschlag({ ...leererCharakter(), level: 50, plaetze }, { waffen, zubehoer, attribute: ['int', 'dex'] }, l, [], 1000)).map((x) => x.item.name);
+  const geplant = (n) => ({ maske: maskeFuerUnique(l[n]), da: false });
+  assert.deepEqual(schlage(['weapon.staff'], ['armour.focus']), ['Stab']);
+  assert.deepEqual(schlage(['weapon.wand'], ['armour.focus']), ['Zauberstab', 'Fokus']);
+  assert.deepEqual(schlage(['weapon.bow'], ['armour.quiver']), ['Bogen', 'Köcher']);
+  assert.deepEqual(schlage(['weapon.staff'], ['armour.focus'], { waffe: geplant(0) }), [], 'Stab schon geplant');
+  assert.deepEqual(schlage(['weapon.staff', 'weapon.wand'], ['armour.focus'], { nebenhand: geplant(2) }), ['Zauberstab'], 'Fokus schon geplant');
+  assert.throws(() => pruefeCharakter({ ...leererCharakter(), id: 'a', level: NaN }), /Level von 1 bis 100/);
+});
+
+test('Speichern: gleichzeitig auf dieselbe Datei, ohne Reste und ohne frische Daten zu verlieren', async (t) => {
+  const o = await ordner(t);
+  await Promise.all(Array.from({ length: 40 }, (_, n) => schreibeAtomar(path.join(o, 'x.json'), JSON.stringify({ n, voll: 'x'.repeat(20000) }))));
+  assert.equal(typeof JSON.parse(await readFile(path.join(o, 'x.json'), 'utf8')).n, 'number');
+  assert.deepEqual(await readdir(o), ['x.json']);
+  const s = http.createServer((_, a) => a.end('{"frisch":true}')).listen(0, '127.0.0.1');
+  t.after(() => s.close());
+  await new Promise((r) => { s.once('listening', r); });
+  const r = await holeJson(`http://127.0.0.1:${s.address().port}/`, { datei: path.join(o, 'x.json', 'geht-nicht.json'), maxAlterMs: 0 });
+  assert.deepEqual([r.daten, r.veraltet], [{ frisch: true }, false]);
+});
+
+test('Oberfläche: Neuzeichnen wartet einen laufenden Klick ab', async (t) => {
+  const hoerer = {};
+  globalThis.addEventListener = (n, f) => { (hoerer[n] ??= []).push(f); };
+  t.after(() => { delete globalThis.addEventListener; });
+  const { nachKlick } = await import('../public/dom.js');
+  const melde = (n, e = {}) => hoerer[n].forEach((f) => f({ button: 0, buttons: 1, target: { closest: () => null }, ...e }));
+  const ablauf = [];
+  const zeichne = () => ablauf.push('gezeichnet');
+  nachKlick(zeichne);
+  melde('pointerdown'); nachKlick(zeichne); nachKlick(zeichne);
+  melde('pointerup'); melde('click'); ablauf.push('geklickt');
+  await new Promise((r) => { setTimeout(r, 20); });
+  assert.deepEqual(ablauf, ['gezeichnet', 'geklickt', 'gezeichnet']);
+  melde('pointerdown', { target: { closest: () => ({}) } }); nachKlick(zeichne);
+  assert.equal(ablauf.length, 4, 'Auswahllisten halten nichts auf');
 });

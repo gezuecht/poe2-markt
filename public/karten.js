@@ -16,9 +16,9 @@ export function bild(url, name, klasse = 'icon') {
  * Preis in Worten mit dem Bild der Währung: "10,5 [Bild] Erhabene Sphären". Weniger als eine ganze Sphäre gibt es im Spiel nicht,
  * dann steht dort "unter 1" oder bei stapelbaren Sachen "5 Stück für 1"; den genauen Wert zeigt der Tooltip.
  */
-export function geld(divine, lage, { einheit = lage.einheit, stapel = false } = {}) {
+export function geld(divine, lage, { einheit = lage.einheit, stapel = false, ganze = einheit === 'auto' } = {}) {
   const p = umgerechnet(divine, einheit, lage.kurse);
-  const billig = p.wert > 0 && p.wert < 1 && (einheit === 'auto' || p.einheit === 'exalted');
+  const billig = p.wert > 0 && p.wert < 1 && (ganze || p.einheit === 'exalted');
   const stueck = billig && stapel ? Math.round(1 / p.wert) : 0;
   const name = waehrungsname(p.einheit, lage, p.wert);
   return h('span', { class: 'geld', title: billig ? T`genau gerechnet ${zahl(p.wert)} ${name}` : null },

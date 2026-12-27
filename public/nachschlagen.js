@@ -1,6 +1,6 @@
 // Nachschlagen: Fertigkeiten, Gemmen, Uniques, Runen, Währung, Begriffe, Grundgegenstände und mögliche Eigenschaften.
 import { holeKlassen, holeStatIndex, holeWissen } from './daten.js';
-import { $, h, liesZahl, melde } from './dom.js';
+import { $, h, liesZahl, melde, nachKlick } from './dom.js';
 import { namen, passt, suchtext, zahl } from './format.js';
 import { findeStat } from './item.js';
 import { bild, geld, uniqueKarte } from './karten.js';
@@ -17,6 +17,7 @@ let eintraege = null;
 let wissen = null;
 let index = null;
 const zeichneNeu = () => zeichneNachschlagen(lage);
+const neuFallsOffen = () => { if (lage.istOffen('nachschlagen')) zeichneNeu(); };
 const n = (x) => namen(x, lage.sprache);
 
 /** Öffnet das Nachschlagen mit einem Suchwort. */
@@ -144,7 +145,7 @@ function moeglichTeil() {
   return [h('p', { class: 'leise' }, T('Was kann auf einem magischen oder seltenen Gegenstand überhaupt draufstehen? Hak an, was du willst, und such danach.')),
     h('div', { class: 'felder' }, h('label', { class: 'feld' }, h('span', {}, T('Art')), h('select', { onchange: (e) => { Object.assign(s, { klasse: e.target.value, basis: null, gewaehlt: new Set() }); zeichneNeu(); } }, arten.map(([k, t]) => h('option', { value: k, selected: k === s.klasse }, t)))),
       h('label', { class: 'feld' }, h('span', {}, T('Grundgegenstand')), h('select', { onchange: (e) => { s.basis = e.target.value; s.gewaehlt = new Set(); zeichneNeu(); } }, basen.map((x) => h('option', { value: x.name, selected: x === b }, `${n(x)[0]}${x.level ? ` (Level ${x.level})` : ''}`)))),
-      h('label', { class: 'feld' }, h('span', {}, T('Gegenstandsstufe höchstens')), h('input', { type: 'text', inputmode: 'numeric', value: s.stufe ?? '', placeholder: T('egal'), onchange: (e) => { const w = e.target.value.trim() ? liesZahl(e.target.value) : null; if (w !== null && !(w >= 1 && w <= 100)) { melde(T('Bitte eine Stufe von 1 bis 100 eingeben.')); return; } melde(); s.stufe = w; zeichneNeu(); } }))),
+      h('label', { class: 'feld' }, h('span', {}, T('Gegenstandsstufe höchstens')), h('input', { type: 'text', inputmode: 'numeric', value: s.stufe ?? '', placeholder: T('egal'), onchange: (e) => { const w = e.target.value.trim() ? liesZahl(e.target.value) : null; if (w !== null && !(w >= 1 && w <= 100)) { melde(T('Bitte eine Stufe von 1 bis 100 eingeben.')); return; } melde(); s.stufe = w; nachKlick(neuFallsOffen); } }))),
     h('div', { class: 'absenden klebend' }, h('button', { type: 'button', class: 'haupt', disabled: !s.gewaehlt.size, onclick: suche }, s.gewaehlt.size ? T`Mit ${s.gewaehlt.size} ${s.gewaehlt.size === 1 ? T('Eigenschaft') : T('Eigenschaften')} suchen` : T('Erst etwas anhaken'))),
     h('div', { class: 'zweispaltig' }, liste('prefix', T('Präfixe'), s.klasse === 'Jewel' ? '' : T('Seltene Ausrüstung hat höchstens 3 davon.')), liste('suffix', T('Suffixe'), s.klasse === 'Jewel' ? '' : T('Auch davon höchstens 3.')))];
 }

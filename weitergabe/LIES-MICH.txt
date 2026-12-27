@@ -24,6 +24,8 @@ Gut zu wissen
   Path-of-Exile-Konto an.
 - F4 holt die offene App vor das Spiel und wieder weg, am Xbox-Gamepad beide Sticks drücken. Das Spiel muss dafür im
   Fenster-Vollbild laufen. Ändern kannst du das oben rechts bei den Einstellungen.
+- Was ist ein Fund wert? Im Spiel mit der Maus auf das Item zeigen, Strg+C drücken, dann F4.
+  Mit dem Gamepad: Item im Inventar auswählen, dann beide Sticks drücken.
 - Startet das Fenster nicht, nimm im Programmordner "start.bat": dann läuft die App im Browser.
 - Deine Daten liegen nur auf deinem PC im Ordner "daten", auch deine Anmeldung bei der Handelsseite.
   Diesen Ordner deshalb nie an andere weitergeben.
@@ -53,6 +55,8 @@ Good to know
 - "Offers" opens the official trade site on the right. You sign in there once with your own Path of Exile account.
 - F4 brings the open app in front of the game and hides it again; on an Xbox gamepad press both sticks. The game has to
   run in borderless windowed mode. You can change this in the settings at the top right.
+- What is a drop worth? Point at the item in the game, press Ctrl+C, then F4.
+  With a gamepad: select the item in your inventory, then press both sticks.
 - If the window does not start, use "start.bat" in the program folder: the app then runs in your browser.
 - Your data stays on your PC in the "daten" folder, including your trade site sign-in. Never share that folder.
 

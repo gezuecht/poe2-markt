@@ -21,12 +21,25 @@ export function h(name, attr = {}, ...kinder) {
 const meldungAus = (f) => { const m = /^(.+? nicht abrufbar)([\s\S]*)$/.exec(f); return m ? T(m[1]) + m[2] : T(f); };
 
 export async function api(pfad, optionen) {
-  let r;
-  try { r = await fetch(pfad, optionen); } catch { throw new Error(T('Die App im Hintergrund antwortet nicht. Bitte start.bat erneut öffnen.')); }
+  const hole = () => fetch(pfad, optionen);
+  // Ist der Dienst im Hintergrund ausgegangen, startet ihn das Fenster sofort neu. So lange wartet die Seite einmal.
+  const r = await hole().catch(() => new Promise((ok) => { setTimeout(ok, 1500); }).then(hole)).catch(() => { throw new Error(T('Die App im Hintergrund antwortet nicht. Bitte schließ die App und öffne sie neu.')); });
   const d = await r.json();
   if (!r.ok) throw new Error(d.fehler ? meldungAus(d.fehler) : `HTTP ${r.status}`);
   return d;
 }
+
+// Wird beim Klicken zwischen Drücken und Loslassen neu gezeichnet, ist der Knopf weg und der Klick verloren.
+// Das passiert, wenn man etwas eintippt und gleich danach einen Knopf drückt. Dann wartet das Neuzeichnen den Klick ab.
+let gedrueckt = false;
+const wartet = new Set();
+const losgelassen = () => { gedrueckt = false; for (const f of [...wartet]) { wartet.delete(f); f(); } };
+addEventListener('pointerdown', (e) => { gedrueckt = e.button === 0 && !e.target.closest?.('select'); }, true); // Auswahllisten melden kein Loslassen
+addEventListener('click', () => { gedrueckt = false; }, true);
+for (const n of ['pointerup', 'pointercancel']) addEventListener(n, () => setTimeout(losgelassen), true);
+addEventListener('pointermove', (e) => { if (gedrueckt && !e.buttons) losgelassen(); }, true);
+/** Führt "zeichne" sofort aus oder, wenn gerade geklickt wird, gleich nach dem Klick. */
+export function nachKlick(zeichne) { if (gedrueckt) wartet.add(zeichne); else zeichne(); }
 
 export function melde(text) { $('meldung').textContent = text ?? ''; $('meldung').hidden = !text; }
 

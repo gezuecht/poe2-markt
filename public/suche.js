@@ -23,7 +23,7 @@ export const WERTE = [
   ['bedarf', T('Mein Level'), 'req_filters', 'lvl'], ['stufe', T('Itemlevel'), 'type_filters', 'ilvl'],
   ['dps', T('Schaden pro Sekunde (DPS)'), 'equipment_filters', 'dps'], ['pdps', T('Physische DPS'), 'equipment_filters', 'pdps'], ['edps', T('Elementare DPS'), 'equipment_filters', 'edps'],
   ['aps', T('Angriffe pro Sekunde'), 'equipment_filters', 'aps'], ['crit', T('Kritische Trefferchance %'), 'equipment_filters', 'crit'],
-  ['ruestung', T('Rüstung'), 'equipment_filters', 'ar'], ['ausweichen', T('Ausweichwert'), 'equipment_filters', 'ev'], ['schild', T('Energieschild'), 'equipment_filters', 'es'],
+  ['ruestung', T('Rüstung'), 'equipment_filters', 'ar'], ['ausweichen', T('Ausweichwert'), 'equipment_filters', 'ev'], ['schild', T('Energieschild'), 'equipment_filters', 'es'], ['runenschutz', T('Runenschutz'), 'equipment_filters', 'ward'],
   ['block', T('Blockchance %'), 'equipment_filters', 'block'], ['spirit', T('Wille'), 'equipment_filters', 'spirit'], ['fassungen', T('Runenfassungen'), 'equipment_filters', 'rune_sockets'],
   ['qualitaet', T('Qualität %'), 'type_filters', 'quality'], ['gemlevel', T('Gemmenstufe'), 'misc_filters', 'gem_level'], ['wegstein', T('Wegsteinstufe'), 'map_filters', 'map_tier'],
 ];

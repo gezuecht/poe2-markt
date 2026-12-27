@@ -9,6 +9,7 @@ using System.Net;
 using System.Reflection;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
+using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Windows.Forms;
@@ -118,6 +119,23 @@ static class Programm
     }
 }
 
+/// <summary>Nach einem Ausfall gibt es einen neuen Versuch, aber höchstens einen je Minute. Sonst liefe ein Fehler, der sofort wiederkommt, endlos.</summary>
+sealed class Pause
+{
+#if PROBE
+    const int Sekunden = 6;
+#else
+    const int Sekunden = 60;
+#endif
+    readonly Stopwatch uhr = new Stopwatch();
+    public bool Vorbei()
+    {
+        if (uhr.IsRunning && uhr.Elapsed.TotalSeconds < Sekunden) return false;
+        uhr.Restart();
+        return true;
+    }
+}
+
 /// <summary>Startet den App-Server unsichtbar und beendet ihn zusammen mit dem Fenster, auch nach einem Absturz.</summary>
 sealed class Server : IDisposable
 {
@@ -132,10 +150,14 @@ sealed class Server : IDisposable
     [DllImport("kernel32.dll")] static extern bool AssignProcessToJobObject(IntPtr job, IntPtr prozess);
 
     readonly IntPtr job = CreateJobObject(IntPtr.Zero, null);
+    readonly Pause pause = new Pause();
     Process prozess;
     string fehler = "";
+    volatile bool laeuft, zu;
     public string Fehler { get { return fehler; } }
     public bool Beendet { get { return prozess != null && prozess.HasExited; } }
+    /// <summary>Ab jetzt antwortet der Dienst; geht er später aus, startet er von selbst wieder.</summary>
+    public void Laeuft() { laeuft = true; }
 
     /// <summary>true, wenn auf dem Port schon PoE2-Markt antwortet.</summary>
     public static bool Antwortet()
@@ -166,6 +188,12 @@ sealed class Server : IDisposable
             if (fehler.Length < 4000) fehler += e.Data + "\n";
         };
         prozess.OutputDataReceived += delegate { };
+        prozess.EnableRaisingEvents = true;
+        prozess.Exited += delegate
+        {
+            if (!laeuft || zu || !pause.Vorbei()) return;
+            try { fehler = ""; Starte(); } catch (System.ComponentModel.Win32Exception) { } // Die Seite sagt dann, dass nichts antwortet.
+        };
         prozess.Start();
         var g = new Grenzen { Schalter = 0x2000 }; // mit dem Fenster beenden
         SetInformationJobObject(job, 9, ref g, Marshal.SizeOf(typeof(Grenzen)));
@@ -176,6 +204,7 @@ sealed class Server : IDisposable
 
     public void Dispose()
     {
+        zu = true;
         try { if (prozess != null && !prozess.HasExited) prozess.Kill(); } catch (InvalidOperationException) { } catch (System.ComponentModel.Win32Exception) { }
     }
 }
@@ -206,6 +235,8 @@ sealed class Fenster : Form
     [DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
     [DllImport("user32.dll")] static extern bool SetForegroundWindow(IntPtr f);
     [DllImport("user32.dll")] static extern bool IsWindow(IntPtr f);
+    [DllImport("user32.dll")] static extern uint GetClipboardSequenceNumber();
+    uint ablage = GetClipboardSequenceNumber(); // was beim Start schon kopiert war, zählt nicht
 
     public Fenster(int spiel)
     {
@@ -246,6 +277,7 @@ sealed class Fenster : Form
     {
         base.OnHandleCreated(e);
         int an = 1; DwmSetWindowAttribute(Handle, 20, ref an, 4); // dunkle Titelleiste
+        rufFrei = RegisterHotKey(Handle, 2, 0x4000, RUF); // nur einmal: ein zweites Mal lehnt Windows ab
         MeldeTasteAn();
     }
 
@@ -260,7 +292,6 @@ sealed class Fenster : Form
     void MeldeTasteAn()
     {
         UnregisterHotKey(Handle, 1);
-        rufFrei = RegisterHotKey(Handle, 2, 0x4000, RUF);
         tasteFrei = taste == Keys.None || RegisterHotKey(Handle, 1, 0x4000 /* nicht wiederholen */, (uint)taste);
     }
 
@@ -289,7 +320,7 @@ sealed class Fenster : Form
         if (!IsDisposed && WindowState == FormWindowState.Minimized) Close();
     }
 
-    /// <summary>Holt die App vor das Spiel oder gibt dem Spiel den Platz zurück. Ans Spiel selbst wird nichts geschickt.</summary>
+    /// <summary>Holt die App vor das Spiel oder gibt dem Spiel den Platz zurück.</summary>
     void BlendeUm()
     {
         var vorn = GetForegroundWindow();
@@ -306,7 +337,21 @@ sealed class Fenster : Form
         if (WindowState == FormWindowState.Minimized) WindowState = voll ? FormWindowState.Maximized : FormWindowState.Normal;
         TopMost = true;
         SetForegroundWindow(Handle); Activate();
-        if (app.Visible) app.Focus(); // damit Tippen und Strg+V gleich ankommen
+        if (app.Visible) { app.Focus(); BringeItem(); } // damit Tippen und Strg+V gleich ankommen
+    }
+
+    /// <summary>Hat man im Spiel mit Strg+C ein Item kopiert, zeigt die App es sofort. Alles andere in der Zwischenablage bleibt unbeachtet.</summary>
+    void BringeItem()
+    {
+        uint nr = GetClipboardSequenceNumber();
+        if (nr == ablage) return;
+        try
+        {
+            string text = Clipboard.GetText();
+            ablage = nr;
+            if (text.Length < 20000 && Regex.IsMatch(text, @"^\s*(Item Class|Gegenstandsklasse|Rarity|Seltenheit): ")) Sende("item:" + text);
+        }
+        catch (ExternalException) { } // gerade benutzt sie ein anderes Programm, beim nächsten Mal klappt es
     }
 
     string T(string deutsch, string englischerText) { return englisch ? englischerText : deutsch; }
@@ -365,6 +410,7 @@ sealed class Fenster : Form
                     if (uhr.Elapsed.TotalSeconds > 90) throw new Exception(T("Der App-Teil im Hintergrund antwortet nicht.", "The background part of the app is not responding."));
                     await Task.Delay(200);
                 }
+                server.Laeuft();
             }
             CoreWebView2Environment.SetLoaderDllFolderPath(Path.Combine(Programm.Wurzel, "fenster"));
             // Anmeldung und Cookies der Handelsseite bleiben hier auf dem PC.
@@ -397,22 +443,36 @@ sealed class Fenster : Form
             if (Array.Exists(HANDEL, s => text.StartsWith("angebote:" + s, StringComparison.Ordinal))) await ZeigeAngebote(text.Substring(9));
         };
         k.NavigationCompleted += (o, e) => { app.Visible = true; warte.Visible = false; };
+        var pause = new Pause();
+        k.ProcessFailed += (o, e) =>
+        {
+            if (e.ProcessFailedKind == CoreWebView2ProcessFailedKind.RenderProcessExited && pause.Vorbei()) { k.Reload(); return; }
+            if (e.ProcessFailedKind != CoreWebView2ProcessFailedKind.RenderProcessExited && e.ProcessFailedKind != CoreWebView2ProcessFailedKind.BrowserProcessExited) return; // den Rest behebt WebView2 selbst
+            app.Visible = handelBereit = false; teiler.Panel2Collapsed = true;
+            warte.Text = T("Die Anzeige ist ausgefallen. Bitte schließ die App und öffne sie neu.", "The display has crashed. Please close the app and open it again."); warte.Visible = true;
+        };
         k.Navigate(adresse + "/");
     }
 
     async Task ZeigeAngebote(string ziel)
     {
         if (teiler.Panel2Collapsed) { teiler.Panel2Collapsed = false; Teile(); }
-        if (!handelBereit)
+        try
         {
-            await handel.EnsureCoreWebView2Async(umgebung);
-            var k = handel.CoreWebView2;
-            k.Settings.IsWebMessageEnabled = false;
-            k.Settings.AreHostObjectsAllowed = false;
-            k.SourceChanged += (o, e) => ZeigeOrt();
-            handelBereit = true;
+            if (!handelBereit)
+            {
+                await handel.EnsureCoreWebView2Async(umgebung);
+                var k = handel.CoreWebView2;
+                k.Settings.IsWebMessageEnabled = false;
+                k.Settings.AreHostObjectsAllowed = false;
+                k.SourceChanged += (o, e) => ZeigeOrt();
+                var pause = new Pause();
+                k.ProcessFailed += (o, e) => { if (e.ProcessFailedKind == CoreWebView2ProcessFailedKind.RenderProcessExited && pause.Vorbei()) k.Reload(); };
+                handelBereit = true;
+            }
+            handel.CoreWebView2.Navigate(ziel);
         }
-        handel.CoreWebView2.Navigate(ziel);
+        catch (Exception) { teiler.Panel2Collapsed = true; ImBrowser(ziel); } // lässt sich die Seite hier nicht zeigen, dann eben im Browser
     }
 
     /// <summary>Zeigt, auf welcher Seite man gerade ist; wichtig beim Anmelden.</summary>
@@ -426,8 +486,9 @@ sealed class Fenster : Form
     // Vorn: linker Stick = Zeiger, A = Klick, rechter Stick = Scrollen; Steuerkreuz, B, LB und RB erledigt die Seite (gamepad.js).
     // Im Hintergrund zählt nur die Kombination, die die App vor das Spiel holt.
     [StructLayout(LayoutKind.Sequential)] struct PadLage { public uint Nummer; public ushort Knoepfe; public byte LT, RT; public short LX, LY, RX, RY; }
-    [DllImport("user32.dll")] static extern void keybd_event(byte t, byte scan, uint art, UIntPtr e);
 #if PROBE
+    static void keybd_event(byte t, byte scan, uint art, UIntPtr e) { Programm.Merke("Taste " + t + " " + art); }
+    static bool SpielVorn { get { return File.Exists(Path.Combine(Programm.Daten, "spielvorn.txt")); } }
     static int XInputGetState(int nr, out PadLage l)
     {
         l = new PadLage();
@@ -439,6 +500,18 @@ sealed class Fenster : Form
     static Point Zeiger { get { return probeOrt; } set { probeOrt = value; Programm.Merke("Zeiger " + value.X + "," + value.Y); } }
     bool IstVorn { get { return TopMost && WindowState != FormWindowState.Minimized; } }
 #else
+    [DllImport("user32.dll")] static extern void keybd_event(byte t, byte scan, uint art, UIntPtr e);
+    [DllImport("user32.dll")] static extern int GetWindowThreadProcessId(IntPtr f, out int nr);
+    static bool SpielVorn
+    {
+        get
+        {
+            int nr;
+            GetWindowThreadProcessId(GetForegroundWindow(), out nr);
+            try { using (var p = Process.GetProcessById(nr)) return p.ProcessName.StartsWith("PathOfExile", StringComparison.OrdinalIgnoreCase); }
+            catch (ArgumentException) { return false; } catch (InvalidOperationException) { return false; }
+        }
+    }
     [DllImport("xinput1_4.dll")] static extern int XInputGetState(int nr, out PadLage l);
     [DllImport("user32.dll")] static extern void mouse_event(uint art, int x, int y, int wert, UIntPtr e);
     static Point Zeiger { get { return Cursor.Position; } set { Cursor.Position = value; } }
@@ -446,6 +519,7 @@ sealed class Fenster : Form
 #endif
     const int HOCH = 1, RUNTER = 2, LINKS = 4, RECHTS = 8, START = 0x10, SELECT = 0x20, L3 = 0x40, R3 = 0x80, LB = 0x100, RB = 0x200, KNOPF_A = 0x1000, KNOPF_B = 0x2000;
     const uint RUF = 0x87; // F24, gibt es auf kaum einer Tastatur
+    const byte STRG = 0x11, TASTE_C = 0x43;
 
     readonly System.Windows.Forms.Timer padUhr = new System.Windows.Forms.Timer();
     readonly Stopwatch padZeit = Stopwatch.StartNew();
@@ -475,13 +549,31 @@ sealed class Fenster : Form
         if (ruf)
         {
             LassLos(); padSperre = true; padAn = false;
-            // Windows lässt nur Programme nach vorn, die gerade eine Taste bekommen haben. Darum ruft sich die App selbst.
-            if (vorn || !rufFrei) BlendeUm(); else { keybd_event((byte)RUF, 0, 0, UIntPtr.Zero); keybd_event((byte)RUF, 0, 2, UIntPtr.Zero); }
+            if (vorn) BlendeUm(); else RufeMitItem();
             return;
         }
         if (padSperre) { if (k != 0) return; padSperre = false; } // erst alles loslassen
         if (!vorn) { LassLos(); return; }
         Bediene(l, k, neu, jetzt, dt);
+    }
+
+    /// <summary>
+    /// Das Gamepad hat kein Strg+C. Darum drückt die App es einmal, bevor sie nach vorn kommt, und zeigt dann das ausgewählte Item.
+    /// Nur wenn das Spiel vorn ist: in anderen Programmen könnte Strg+C etwas anrichten.
+    /// </summary>
+    async void RufeMitItem()
+    {
+        if (SpielVorn)
+        {
+            uint vorher = GetClipboardSequenceNumber();
+            keybd_event(STRG, 0x1D, 0, UIntPtr.Zero);
+            keybd_event(TASTE_C, 0x2E, 0, UIntPtr.Zero); keybd_event(TASTE_C, 0x2E, 2, UIntPtr.Zero);
+            await Task.Delay(15); // lässt man Strg sofort los, bekommt das Spiel das nicht immer mit
+            keybd_event(STRG, 0x1D, 2, UIntPtr.Zero);
+            for (int i = 0; i < 20 && GetClipboardSequenceNumber() == vorher; i++) await Task.Delay(15); // kein Item ausgewählt: nach 0,3 Sekunden geht es ohne weiter
+        }
+        // Windows lässt nur Programme nach vorn, die gerade eine Taste bekommen haben. Darum ruft sich die App selbst.
+        if (!rufFrei) BlendeUm(); else { keybd_event((byte)RUF, 0, 0, UIntPtr.Zero); keybd_event((byte)RUF, 0, 2, UIntPtr.Zero); }
     }
 
     void Bediene(PadLage l, int k, int neu, double jetzt, double dt)

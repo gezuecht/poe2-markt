@@ -9,7 +9,7 @@ const FELDER = {
   quality: 'qualitaet', qualität: 'qualitaet', 'physical damage': 'phys', 'physischer schaden': 'phys', 'elemental damage': 'ele', elementarschaden: 'ele',
   'lightning damage': 'ele', blitzschaden: 'ele', 'cold damage': 'ele', kälteschaden: 'ele', 'fire damage': 'ele', feuerschaden: 'ele', 'chaos damage': 'chaos', chaosschaden: 'chaos',
   'critical hit chance': 'crit', 'kritische trefferchance': 'crit', 'attacks per second': 'aps', 'angriffe pro sekunde': 'aps', armour: 'ruestung', rüstung: 'ruestung',
-  'evasion rating': 'ausweichen', ausweichwert: 'ausweichen', 'energy shield': 'schild', energieschild: 'schild', 'block chance': 'block', blockchance: 'block',
+  'evasion rating': 'ausweichen', ausweichwert: 'ausweichen', 'energy shield': 'schild', energieschild: 'schild', 'runic ward': 'runenschutz', runenschutz: 'runenschutz', 'block chance': 'block', blockchance: 'block',
   spirit: 'spirit', wille: 'spirit', sockets: 'fassungen', fassungen: 'fassungen', requires: 'bedarf', erfordert: 'bedarf',
 };
 const HERKUNFT = { implicit: 'implicit', rune: 'augment', 'added rune': 'augment', enchant: 'enchant', crafted: 'explicit', fractured: 'explicit', desecrated: 'explicit' };
@@ -28,17 +28,19 @@ const geruest = (t) => t.toLowerCase().replace(/[+-]?#/g, '#').replace(ZAHL, '#'
 export function baueStatIndex(stats) {
   const index = new Map();
   for (const s of stats) {
-    const texte = [[s.en], [s.de], ...(s.fest ?? []).flatMap((f) => [[f.en, f.wert], [f.de, f.wert]])].filter(([t]) => t);
-    for (const [text, fest] of texte) {
+    const texte = [[s.en], [s.de], ...(s.fest ?? []).flatMap((f) => [[f.en, { fest: f.wert }], [f.de, { fest: f.wert }]]), ...(s.formen ?? []).flatMap((f) => [[f.en, f], [f.de, f]])].filter(([t]) => t);
+    for (const [text, { fest, mal = 1 } = {}] of texte) {
       const k = geruest(text);
       if (!index.has(k)) index.set(k, []);
       // Feste Zahlen im Text (z. B. "pro 10 Geschick") müssen genau stimmen, "#" ist der veränderliche Wert.
-      index.get(k).push({ s, fest, plaetze: (text.match(/[+-]?#|[+-]?\d+(?:[.,]\d+)?/g) ?? []).map((x) => (x.includes('#') ? null : liesWert(x))) });
+      index.get(k).push({ s, fest, mal, plaetze: (text.match(/[+-]?#|[+-]?\d+(?:[.,]\d+)?/g) ?? []).map((x) => (x.includes('#') ? null : liesWert(x))) });
     }
   }
   return index;
 }
 
+/** So steht eine entweihte Eigenschaft auf dem Gegenstand, solange sie noch nicht enthüllt ist. */
+const VERDECKT = /^(?:Desecrated (?:Prefix|Suffix)|Entweihtes (?:Präfix|Suffix))$/i;
 const GEGENTEIL = [[/\breduced\b/i, 'increased'], [/\bless\b/i, 'more'], [/verringert/i, 'erhöht'], [/verkürzt/i, 'verlängert'], [/\bweniger\b/i, 'mehr']];
 
 export function findeStat(zeile, art, index) {
@@ -48,7 +50,7 @@ export function findeStat(zeile, art, index) {
     const wahl = passend.find((x) => x.s.art === art) ?? passend.find((x) => x.s.art === 'explicit') ?? passend[0];
     if (!wahl) return null;
     const eigene = werte.filter((_, i) => wahl.plaetze[i] === null);
-    return { stat: wahl.s, wert: wahl.fest ?? (eigene.length ? rund(eigene.reduce((a, b) => a + b, 0) / eigene.length) : null) };
+    return { stat: wahl.s, wert: wahl.fest ?? (eigene.length && wahl.mal ? rund((wahl.mal * eigene.reduce((a, b) => a + b, 0)) / eigene.length) : null) };
   };
   const direkt = suche(zeile);
   if (direkt) return direkt;
@@ -72,7 +74,7 @@ export function liesItem(text, { basen, klassen, index }) {
   for (const z of teile[0] ?? []) { const f = feld(z); if (f) felder[f[0]] = f[1]; else kopf.push(z); }
   if (!felder.seltenheit) throw new Error(T('Das sieht nicht nach einem kopierten Gegenstand aus. Zeig im Spiel mit der Maus auf das Item und drück Strg+C.'));
   const seltenheit = SELTENHEIT[felder.seltenheit.toLowerCase()];
-  if (!seltenheit) throw new Error(T('Prüfen lassen sich nur Ausrüstung, Fläschchen und Juwelen. Für Währung, Runen und Gemmen hilft „Nachschlagen“.'));
+  if (!seltenheit) throw new Error(T('Dafür steht gerade kein Preis in der Liste. Was es kann, steht unter „Nachschlagen“.'));
 
   const klassenId = Object.entries(klassen).find(([, n]) => n.some((x) => x.toLowerCase() === felder.klasse?.toLowerCase()))?.[0] ?? null;
   const klein = (t) => t.toLowerCase();
@@ -85,6 +87,7 @@ export function liesItem(text, { basen, klassen, index }) {
 
   const eigenschaften = [];
   const unbekannt = [];
+  let verdeckt = 0;
   let nachStufe = false;
   let verderbt = false;
   let nichtErkannt = false;
@@ -103,8 +106,9 @@ export function liesItem(text, { basen, klassen, index }) {
     for (const roh of teil) {
       if (roh.startsWith('{')) { artAusKopf = /implicit|impliziter/i.test(roh) ? 'implicit' : /enhancement|verstärkung/i.test(roh) ? 'enchant' : 'explicit'; continue; }
       if (/^\(.*\)$/.test(roh)) continue; // Erklärungen des Spiels
+      if (VERDECKT.test(roh)) { verdeckt++; continue; }
       const m = /\s\((implicit|rune|added rune|enchant|crafted|fractured|desecrated)\)$/i.exec(roh);
-      const ohneBereich = (m ? roh.slice(0, m.index) : roh).replace(/\s+—\s+.*$/, '').replace(/(\d)\([+-]?[\d.,]+[-–][+-]?[\d.,]+\)/g, '$1').trim();
+      const ohneBereich = (m ? roh.slice(0, m.index) : roh).replace(/\s+—\s+.*$/, '').replace(/(\d)\([+-]?[\d.,]+[-–][+-]?[\d.,]+\)/g, '$1').replace(/\(\.\.\.\)$/, '').trim();
       zeilen.push({ text: ohneBereich, art: (m && HERKUNFT[m[1].toLowerCase()]) ?? artAusKopf ?? 'explicit', sicher: Boolean(m || artAusKopf) });
     }
     const gefunden = [];
@@ -122,13 +126,25 @@ export function liesItem(text, { basen, klassen, index }) {
 
   const eins = (id) => (felder[id] ? zahlenIn(felder[id])[0] ?? null : null);
   const aps = eins('aps');
+  const level = /(?:Level|Stufe)[^\d,]*(\d+)/i.exec(felder.bedarf ?? ''); // manche brauchen nur Attribute: „Requires: 113 Intelligence“
   const phys = felder.phys ? schaden(felder.phys) : 0;
   const ele = felder.ele ? schaden(felder.ele) : 0;
   const alles = phys + ele + (felder.chaos ? schaden(felder.chaos) : 0);
-  const werte = { stufe: eins('stufe'), qualitaet: eins('qualitaet'), aps, crit: eins('crit'), ruestung: eins('ruestung'), ausweichen: eins('ausweichen'), schild: eins('schild'), block: eins('block'), spirit: eins('spirit'),
+  const werte = { stufe: eins('stufe'), qualitaet: eins('qualitaet'), aps, crit: eins('crit'), ruestung: eins('ruestung'), ausweichen: eins('ausweichen'), schild: eins('schild'), runenschutz: eins('runenschutz'), block: eins('block'), spirit: eins('spirit'),
     fassungen: felder.fassungen ? (felder.fassungen.match(/\bS\b/g) ?? []).length || null : null,
     dps: aps && alles ? rund(alles * aps) : null, pdps: aps && phys ? rund(phys * aps) : null, edps: aps && ele ? rund(ele * aps) : null };
-  return { name: hatNamen ? kopf[0] : null, typzeile, seltenheit, klasse: klassenId ?? basis?.klasse ?? null, basis, level: eins('bedarf'), werte, verderbt, nichtErkannt, eigenschaften, unbekannt };
+  return { name: hatNamen ? kopf[0] : null, typzeile, seltenheit, klasse: klassenId ?? basis?.klasse ?? null, basis, level: level ? Number(level[1]) : null, werte, verderbt, nichtErkannt, eigenschaften, unbekannt, verdeckt };
+}
+
+/** Währung, Runen, Gemmen und anderes mit festem Preis: { ware, anzahl }, sonst null. "waren" sind die Einträge der Preisliste. */
+export function liesWare(text, waren) {
+  const zeilen = String(text).split('\n').map((z) => z.trim());
+  const kopf = zeilen.findIndex((z) => /^(Rarity|Seltenheit):/.test(z));
+  const name = kopf < 0 ? '' : zeilen[kopf + 1]?.toLowerCase();
+  const ware = name && waren.find((w) => [w.name, w.de].some((n) => n?.toLowerCase() === name));
+  if (!ware) return null;
+  const stapel = zeilen.map((z) => /^(?:Stack Size|Stapelgröße):\s*(\d[\d.,]*)/.exec(z)).find(Boolean);
+  return { ware, anzahl: stapel ? liesWert(stapel[1]) : 1 };
 }
 
 /** Was wäre für diese Eigenschaft auf dem Grundgegenstand möglich? null, wenn es in den Spieldaten keine Angabe gibt. */
@@ -162,7 +178,7 @@ export function maskeZuItem(item, { gewaehlt, anteil = 0.9, gleicheBasis = false
   const grenze = (w) => (w === null ? { min: null, max: null } : w < 0 ? { min: null, max: Math.ceil(w * anteil) } : { min: Number.isInteger(w) && w >= 10 ? Math.floor(w * anteil) : rund(w * anteil), max: null });
   m.stats = item.eigenschaften.filter((_, i) => gewaehlt.includes(i)).slice(0, 20).map(({ stat: s, wert }) => ({ text: s.de ?? s.en, en: s.en, art: s.art, ids: s.ids, weitere: s.weitere, ...grenze(wert) }));
   if (m.stats.some((s) => s.weitere.length)) m.alleHerkunft = true;
-  for (const id of werte) if (item.werte[id]) m.werte[id] = { min: Math.floor(item.werte[id] * anteil), max: null };
+  for (const id of werte) if (item.werte[id]) m.werte[id] = { min: (['aps', 'crit'].includes(id) ? rund : Math.floor)(item.werte[id] * anteil), max: null }; // bei 1,85 Angriffen zählt das Komma
   if (item.verderbt) m.verderbt = 'true';
   return m;
 }

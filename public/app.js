@@ -2,7 +2,7 @@ import { EINHEITEN, erreicht, handelslink, namen, passt, prozent, suchtext, uhrz
 import { $, api, h, liesZahl, melde, speicher, oeffneAngebote } from './dom.js';
 import { bild as bildAus, geld, modText, waehrungsbild, waehrungsname, waehrungswahl } from './karten.js';
 import { HANDELSSEITEN, setzeHandelsnamen } from './handel.js';
-import { richteGamepadEin, zeigeKombi } from './gamepad.js';
+import { KOMBI, richteGamepadEin, zeigeKombi } from './gamepad.js';
 import { zeichneKlasse } from './klasse.js';
 import { zeichneLootfilter } from './lootfilter.js';
 import { zeichneNachschlagen } from './nachschlagen.js';
@@ -117,6 +117,21 @@ function eigenschaften(m) {
     m.explizit.map((x) => h('li', {}, modText(x, z.sprache), x.optional ? h('span', { class: 'leise' }, T(' (möglich)')) : null))));
 }
 
+function preisblock(i) {
+  const k = z.katalog.kurse;
+  return h('div', { class: 'preisblock' }, h('strong', { class: 'hauptpreis' }, i ? preis(i) : T('zurzeit kein Preis')),
+    i ? h('span', { class: 'leise' }, Object.keys(EINHEITEN).filter((e) => i.preis * k[e] >= 1 && e !== umgerechnet(i.preis, z.einheit, k).einheit).flatMap((e, nr) => [nr ? '  ·  ' : null, geld(i.preis, lage, { einheit: e })])) : null,
+    i && unsicher(i) ? h('span', { class: 'warnung klein' }, T('⚠ Weniger als 10 Angebote, der Preis ist unsicher.')) : null);
+}
+
+/** Neue Preise im offenen Detailfeld zeigen, ohne die Eingaben beim Wunschpreis anzurühren. */
+function frischeDetail() {
+  if (!z.detail) return;
+  const i = z.nachKey.get(z.detail.item.key);
+  if (i) z.detail.item = i;
+  $('detail').querySelector('.preisblock')?.replaceWith(preisblock(i));
+}
+
 function zeichneDetail() {
   const feld = $('detail');
   const d = z.detail;
@@ -124,14 +139,11 @@ function zeichneDetail() {
   document.body.classList.toggle('mit-detail', Boolean(d));
   if (!d) { feld.replaceChildren(); return; }
   const i = d.item;
-  const k = z.katalog.kurse;
   feld.replaceChildren(...[
     h('div', { class: 'detailkopf' }, bild(i, 'gross'),
       h('div', {}, h('h2', {}, titel(i)), h('div', { class: 'leise' }, nebenzeile(i))),
       h('button', { class: 'zu', 'aria-label': T('Details schließen'), onclick: () => { z.detail = null; zeichneDetail(); zeichneListe(); } }, '✕')),
-    h('div', { class: 'preisblock' }, h('strong', { class: 'hauptpreis' }, preis(i)),
-      h('span', { class: 'leise' }, Object.keys(EINHEITEN).filter((e) => i.preis * k[e] >= 1 && e !== umgerechnet(i.preis, z.einheit, k).einheit).flatMap((e, nr) => [nr ? '  ·  ' : null, geld(i.preis, lage, { einheit: e })])),
-      unsicher(i) ? h('span', { class: 'warnung klein' }, T('⚠ Weniger als 10 Angebote, der Preis ist unsicher.')) : null),
+    preisblock(i),
     h('div', { class: 'knoepfe' },
       i.art === 'item'
         ? h('a', { class: 'haupt', href: handelslink(z.liga, i), target: '_blank', rel: 'noopener noreferrer' }, T('Angebote ansehen ↗'))
@@ -242,13 +254,13 @@ async function rechne() {
 /** Alles, was Suche und Klassen-Bereich vom Rahmen brauchen; liest immer den neuesten Stand. */
 const lage = {
   get liga() { return z.liga; }, get kurse() { return z.katalog.kurse; }, get items() { return z.katalog.items; }, get uniques() { return z.uniques; },
-  get einheit() { return z.einheit; }, get sprache() { return z.sprache; }, get merkliste() { return z.merkliste; }, stern, wechsle, aktiverCharakter, lege, planeUnique, planeFertigkeit, charakterFuer, schalteFertigkeit, schalteHelfer, istOffen: (a) => z.ansicht === a,
+  get einheit() { return z.einheit; }, get sprache() { return z.sprache; }, get merkliste() { return z.merkliste; }, get taste() { return z.taste; }, get kombi() { return z.kombi; }, stern, wechsle, aktiverCharakter, lege, planeUnique, planeFertigkeit, charakterFuer, schalteFertigkeit, schalteHelfer, istOffen: (a) => z.ansicht === a,
 };
 const ERKLAERUNG = {
   suche: T('Sag, was du suchst. Passende Uniques mit Preis erscheinen sofort, alles andere findest du über „Angebote suchen“.'),
   klasse: T('Bau deinen Charakter nach: Skills aussuchen, Gemmen einsetzen, passende Ausrüstung finden.'),
   planer: T('Dein Einkaufszettel: was du tragen willst, was noch fehlt und was es kostet.'),
-  pruefer: T('Was ist dein Fund wert? Im Spiel kopieren, hier einfügen.'),
+  pruefer: T('Was ist dein Fund wert? Im Spiel kopieren, hier ansehen.'),
   loot: T('Im Spiel liegt viel Schrott am Boden. Der Lootfilter macht Wertvolles groß und bunt und lässt Schrott verschwinden.'),
   nachschlagen: T('Was macht das? Fertigkeiten, Gemmen, Runen, Währung und Begriffe aus dem Spiel.'),
   markt: T('Übliche Preise von Währung, Material und Uniques. Ein Klick zeigt die Einzelheiten.'),
@@ -295,6 +307,7 @@ async function ladeKatalog() {
   z.uniques = k.items.filter((i) => i.kategorie.startsWith('Unique') && i.basis);
   for (const o of $('einheit').options) if (o.value !== 'auto') o.textContent = waehrungsname(o.value, lage);
   z.nachKey = new Map(k.items.map((i) => [i.key, i]));
+  frischeDetail();
   const alt = k.fehler.filter((f) => f.alterStand).map((f) => T(f.kategorie));
   const weg = k.fehler.filter((f) => !f.alterStand).map((f) => T(f.kategorie));
   melde([alt.length > 3 && !weg.length ? T`Gerade sind keine neueren Preise abrufbar. Stand: ${zeitpunkt(k.stand)} Uhr.` : alt.length ? T`Älterer Stand, weil der Abruf gerade scheitert: ${alt.join(', ')}.` : '', weg.length ? T`Keine Preise in dieser Liga abrufbar: ${weg.join(', ')}.` : ''].filter(Boolean).join(' '));
@@ -311,6 +324,7 @@ async function neueLiga(liga) {
     if (!(await ladeKatalog())) return;
     for (const f of ['von', 'nach']) if (!z.nachKey.has(z.tausch[f])) z.tausch[f] = null; // gibt es in dieser Liga nicht
     zeichne();
+    if (kopiert) pruefeKopiertes(kopiert);
   } catch (e) { zeigePanne(e, () => neueLiga(liga)); }
 }
 
@@ -342,13 +356,14 @@ document.addEventListener('click', (e) => {
   addEventListener('resize', () => a.scrollIntoView({ block: 'center' }), { signal: AbortSignal.timeout(1000) });
   oeffneAngebote(a.href);
 });
-// Im Spiel kopierte Gegenstände landen beim Einfügen immer im Item-Prüfer, egal welcher Bereich offen ist.
+// Im Spiel kopierte Gegenstände landen immer im Item-Prüfer, egal welcher Bereich offen ist: beim Einfügen oder wenn die Taste die App nach vorn holt.
+let kopiert = ''; // kam, bevor die Preise geladen waren
+async function pruefeKopiertes(text) { kopiert = z.katalog ? '' : text; if (kopiert) return; await pruefeText(text); wechsle('pruefer'); }
 document.addEventListener('paste', async (e) => {
   const text = e.clipboardData?.getData('text') ?? '';
   if (!z.katalog || !istItemtext(text)) return;
   e.preventDefault();
-  await pruefeText(text);
-  wechsle('pruefer');
+  await pruefeKopiertes(text);
 });
 // Die Einstellungen klappen zu, sobald man woanders hinklickt.
 document.addEventListener('pointerdown', (e) => { if (!$('einstellungen').contains(e.target)) $('einstellungen').open = false; });
@@ -376,12 +391,14 @@ if (programm) {
   $('taste').replaceChildren(...[2, 3, 4, 5, 6, 7, 8, 9, 10, 11].map((n) => h('option', { value: `F${n}` }, T`mit Taste F${n}`)), h('option', { value: 'aus' }, T('aus')));
   $('taste').addEventListener('change', (e) => programm.postMessage(`taste:${e.target.value}`));
   programm.addEventListener('message', ({ data }) => {
-    const [art, taste, belegt] = String(data).split(':');
-    if (art === 'gamepad') { $('gamepad').value = taste; zeigeKombi(taste); }
+    if (data.startsWith('item:')) { pruefeKopiertes(data.slice(5)); return; }
+    const [art, taste, belegt] = data.split(':');
+    if (art === 'gamepad') { $('gamepad').value = taste; zeigeKombi(taste); z.kombi = KOMBI[taste]; if (z.katalog && z.ansicht === 'pruefer') zeichne(); }
     if (art === 'mitspiel') startzeile = data.slice(9);
     if (art !== 'taste') return;
-    $('tastenwahl').hidden = false; $('taste').value = taste;
-    $('tastenhinweis').textContent = belegt ? T`${taste} benutzt schon ein anderes Programm. Nimm eine andere Taste.` : taste === 'aus' ? '' : T`${taste} zeigt die App, nochmal ${taste} bringt dich zurück ins Spiel. Das Spiel muss dafür im Fenster-Vollbild laufen.`;
+    $('tastenwahl').hidden = false; $('taste').value = taste; z.taste = belegt || taste === 'aus' ? null : taste;
+    if (z.katalog && z.ansicht === 'pruefer') zeichne();
+    $('tastenhinweis').textContent = belegt ? T`${taste} benutzt schon ein anderes Programm. Nimm eine andere Taste.` : taste === 'aus' ? '' : T`${taste} zeigt die App, nochmal ${taste} bringt dich zurück ins Spiel. Hast du vorher mit Strg+C ein Item kopiert, siehst du gleich seinen Preis. Das Spiel muss dafür im Fenster-Vollbild laufen.`;
     $('tastenhinweis').classList.toggle('warnung', Boolean(belegt));
   });
   for (const x of ['taste:?', 'gamepad:?']) programm.postMessage(x); // fragt nur nach dem Stand
