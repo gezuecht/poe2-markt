@@ -1,16 +1,15 @@
 // Lootfilter zum Zusammenklicken: Beute fällt auf den Boden wie im Spiel, jede Einstellung wirkt sofort auf die Schilder.
 import { holeKlassen, holeWissen } from './daten.js';
-import { $, api, h, melde, mitTipp, speicher, toast } from './dom.js';
+import { $, api, h, melde, mitTipp, speicher } from './dom.js';
 import { namen, passt, suchtext, uhrzeit, umgerechnet, zahl } from './format.js';
 import { bild, geld, waehrungsbild, waehrungsname } from './karten.js';
-import { AB, ARTEN, DATEINAME, FARBEN, GROESSEN, HAENDE, KLASSE, KOERPER, STILE, STRENGEN, TOENE, WAHL, WAHLSTILE, aussehen, baueRegeln, grenzen, leereEinstellungen, materialklassen, werte, wunschliste } from './lootregeln.js';
+import { AB, ARTEN, FARBEN, GROESSEN, HAENDE, KLASSE, KOERPER, STILE, STRENGEN, TOENE, WAHL, WAHLSTILE, aussehen, baueRegeln, grenzen, leereEinstellungen, materialklassen, werte, wunschliste } from './lootregeln.js';
 import { alleCharaktere } from './planer.js';
 import { klassenZu } from './suche.js';
 import { GEBIET, SPRACHE, T } from './sprache.js';
 
 const GEBIETE = [[8, T('Erster Akt')], [40, T('Kampagne')], [68, T('Erste Karten')], [80, T('Hohe Karten')]];
 const SCHUTZARTEN = [['str', T('Rüstung'), 'ruestung'], ['dex', T('Ausweichen'), 'ausweichen'], ['int', T('Energieschild'), 'schild']];
-const BEFEHL = `/itemfilter ${DATEINAME.replace('.filter', '')}`;
 const TAG = 24 * 3600_000;
 const LICHT = { Red: '#ff5530', Purple: '#d26bff', Orange: '#ffa53a', Yellow: '#ffe36a', Green: '#6cff5e', Blue: '#5b9dff', Cyan: '#5ff2ff', Pink: '#ff8fd8', White: '#f4f1ea', Brown: '#b98452', Grey: '#a9a49a' };
 
@@ -28,7 +27,6 @@ let beuteLiga = null;
 let gebiet = Number(speicher('lootgebiet')) || 40;
 let gewaehlt = null;
 let zeigeSchritte = false;
-let kopiertOk = true;
 let mehr = speicher('lootmehr') === '1'; // die einfache Ansicht ist Standard
 let amBoden = speicher('lootansicht') === 'boden'; // sonst die Übersicht: jede Sorte in ihrem Fach
 let faecher = new Map(); // wo jede Sorte zuletzt lag, damit Umgezogenes aufleuchtet
@@ -353,30 +351,25 @@ function zustand() {
   if (Date.now() - s.zeit > TAG) return [T('Die Preise im Filter sind älter als einen Tag. Einmal übernehmen frischt sie auf.'), 'warnung'];
   return [T`Liegt im Spielordner, Stand ${new Date(s.zeit).toLocaleDateString(GEBIET, { day: 'numeric', month: 'long' })}, ${uhrzeit(s.zeit)} Uhr.`, 'ok'];
 }
-const kopiere = async () => { try { await navigator.clipboard.writeText(BEFEHL); return true; } catch { return false; } };
 
 async function uebernimm() {
   if (schreibt) return;
-  const kopiert = kopiere(); // gleich beim Klick, später erlaubt es der Browser nicht mehr sicher
   schreibt = true; clearTimeout(merkUhr); zeichneNeu();
   try {
     daten = await api('/api/lootfilter', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ liga: lage.liga, einstellungen: e }) });
-    kopiertOk = await kopiert; zeigeSchritte = true; ohne = false; melde();
+    zeigeSchritte = true; ohne = false; melde();
   } catch (x) { melde(x.message); }
   schreibt = false; zeichneNeu();
 }
 
 /** Nach dem Übernehmen steht rechts nur noch, was im Spiel zu tun ist. */
 function schritte() {
-  const taste = (...l) => h('span', { class: 'tasten' }, l.flatMap((x, i) => [i ? ' + ' : null, h('kbd', {}, x)]));
-  const pfeil = () => h('span', { class: 'leise', 'aria-hidden': 'true' }, '→');
   return h('div', { class: 'lootschritte' }, h('h2', {}, T('Gespeichert. Jetzt im Spiel einschalten:')),
-    h('ol', {}, h('li', {}, nummer(1), h('div', {}, T('Geh mit deinem Charakter ins Spiel.'))),
-      h('li', {}, nummer(2), h('div', {}, T('Drück auf der Tastatur nacheinander:'), h('div', { class: 'tastenfolge' }, taste('Enter'), pfeil(), kopiertOk ? taste(T('Strg'), 'V') : h('code', {}, BEFEHL), pfeil(), taste('Enter')))),
+    h('ol', {}, h('li', {}, nummer(1), h('div', {}, T('Öffne im Spiel die Optionen.'), ' ', h('kbd', {}, 'Esc'))),
+      h('li', {}, nummer(2), h('div', {}, T('Such den Gegenstandsfilter und wähl „PoE2-Markt“ aus. Steht er schon da, lad ihn mit dem Knopf daneben neu.'))),
       h('li', {}, nummer(3), h('div', {}, T('Fertig. Die Schilder am Boden sehen jetzt aus wie hier.')))),
     h('button', { type: 'button', class: 'haupt', onclick: () => { zeigeSchritte = false; zeichne(); } }, T('Hab ich gemacht')),
-    h('details', {}, h('summary', {}, T('Es passiert nichts?')), h('p', {}, T('Such in den Optionen des Spiels den Gegenstandsfilter und wähl dort „PoE2-Markt“ aus. Steht er schon da, lad ihn einmal neu.')),
-      h('p', {}, T('Der Befehl für den Chat heißt:'), ' ', h('code', {}, BEFEHL), ' ', h('button', { type: 'button', class: 'leiser klein', onclick: async () => { toast((await kopiere()) ? T('Kopiert.') : T`Kopieren ging nicht. Tipp ihn ab: ${BEFEHL}`); } }, T('nochmal kopieren')))),
+    h('details', {}, h('summary', {}, T('Er steht nicht in der Liste?')), h('p', {}, T('Lad die Liste mit dem Knopf daneben neu. Hilft das nicht, starte das Spiel neu und sieh noch einmal nach.'))),
     h('p', { class: 'klein leise' }, T('Das machst du jedes Mal, wenn du hier etwas geändert und übernommen hast.')));
 }
 
@@ -388,7 +381,7 @@ function zeichne(neu = false) {
     ...(mehr ? [strengeWahl(), artenteil(), klassenteil(), aussehenteil(), eigeneTeil()] : [klassenwahl(), strengeWahl()]),
     h('button', { type: 'button', class: 'drehen lootmehr', onclick: () => zeigeMehr(!mehr) }, mehr ? T('Einfache Ansicht') : [h('strong', {}, T('Mehr einstellen')), h('span', { class: 'klein leise' }, T('Gemmen, Währung, Juwelen, Waffen, Größe, Töne, eigene Regeln'))]),
     h('div', { class: 'lootleiste' }, h('div', {}, mehr ? null : nummer(3), h('button', { type: 'button', class: 'haupt', disabled: !daten.ordner || schreibt || offen(), onclick: uebernimm }, schreibt ? T('Wird gespeichert …') : T('Ins Spiel übernehmen')), h('span', { class: `klein ${art}` }, text,
-      daten.stand ? [' ', h('button', { type: 'button', class: 'leiser klein', onclick: async () => { kopiertOk = await kopiere(); zeigeSchritte = true; zeichne(); } }, T('Anleitung zeigen'))] : null)))];
+      daten.stand ? [' ', h('button', { type: 'button', class: 'leiser klein', onclick: () => { zeigeSchritte = true; zeichne(); } }, T('Anleitung zeigen'))] : null)))];
   inhalt.replaceChildren(h('div', { class: 'lootseite' },
     h('div', { class: 'lootbuehne' }, amBoden ? [boden(neu), wahlleiste(), legende()] : [uebersicht(), wahlleiste()]),
     h('div', { class: 'lootregler' }, regler)));

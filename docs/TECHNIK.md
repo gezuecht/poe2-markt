@@ -38,7 +38,7 @@ Ersatzweise startet `start.bat` die App im Browser unter http://localhost:8820 (
 - **Lootfilter:** Übersicht in vier Fächern (fällt auf, normal, klein, versteckt) oder Beispielbild am Boden, dann Klasse und Menge wählen. Hinter
   „Mehr einstellen“ stehen elf Arten von Beute (jede automatisch, ganz oder nur das Gute), Waffen, Größe, Strahlen, Töne, Wertgrenze und eigene Regeln. „Ins Spiel übernehmen“ schreibt `PoE2-Markt.filter` nach `Dokumente\My Games\Path of Exile 2`, bewertet
   nach den aktuellen Preisen der Liga; Uniques vom Einkaufszettel und die Merkliste fallen violett auf. Danach im Spiel
-  einmal `/itemfilter PoE2-Markt` in den Chat oder den Filter in den Optionen wählen und nach Änderungen neu laden.
+  den Filter einmal in den Optionen wählen und nach Änderungen dort neu laden (der Chat-Befehl `/itemfilter PoE2-Markt` lud ihn im Spiel nicht).
 - **Nachschlagen:** Fertigkeiten, Gemmen, Uniques, Runen, Währung, Begriffe, Grundgegenstände und welche Eigenschaften
   auf einem Gegenstand möglich sind.
 - **Preise:** übliche Preise für Währung, Material und Uniques.
