@@ -204,6 +204,9 @@ export function liesBuild(xml, daten, wissen, index) {
   };
 }
 
+/** Path of Building beginnt immer mit einem leeren Build: Waldläuferin, Level 1. */
+export const istLeererBuild = (b) => !b.fertigkeiten.length && !Object.keys(b.teile).length && !b.fehlt.fremd.length && !b.fehlt.unlesbar.length;
+
 /** Hat das getragene Teil den Wunsch auf dem Einkaufszettel erfüllt? */
 const erfuellt = (teil, maske) => (maske.gegenstand?.name ? maske.gegenstand.name === teil.name : maske.stats.length > 0 && gegenPlan(teil.item, maske).every((x) => x.gut));
 

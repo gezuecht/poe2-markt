@@ -4,7 +4,7 @@ import { api, h, mitTipp, toast } from './dom.js';
 import { namen, zahl } from './format.js';
 import { bild, eigenschaft } from './karten.js';
 import { platzName } from './plan.js';
-import { entpacke, liesBuild, pobbinKennung } from './pob.js';
+import { entpacke, istLeererBuild, liesBuild, pobbinKennung } from './pob.js';
 import { GEBIET, T } from './sprache.js';
 
 const TEILWERTE = { 'Best Ignite DPS': T('Entzünden'), 'Best Bleed DPS': T('Bluten'), 'Best Poison DPS': T('Vergiftung') };
@@ -41,7 +41,9 @@ export async function liesEingabe(text) {
   if (!link && /^(?:https?:\/\/|www\.|[\w-]+\.(?:gg|ninja|tw|com|codes|co)\/)/i.test(t)) throw new Error(T('Links gehen nur von pobb.in, andere Seiten erlauben das Laden nicht. Öffne den Build dort in Path of Building und kopier hier den Code hinein.'));
   const { code } = link ? await api(`/api/build?${new URLSearchParams({ link: t })}`) : { code: t };
   const [xml, daten, wissen, index] = await Promise.all([entpacke(code), holeKlassen(), holeWissen(), holeStatIndex()]);
-  return liesBuild(xml, daten, wissen, index);
+  const build = liesBuild(xml, daten, wissen, index);
+  if (istLeererBuild(build)) throw new Error(T('Dieser Build ist noch leer. Lade zuerst deinen Charakter in Path of Building (Schritt 2) und klick danach noch einmal auf „Generate“ und „Copy“.'));
+  return build;
 }
 
 const zeile = (nr, ...inhalt) => h('li', {}, h('span', { class: 'nummer', 'aria-hidden': 'true' }, nr), h('span', {}, ...inhalt));
@@ -105,9 +107,10 @@ export function importteil(stand, umfeld) {
     stand.build ? vorschau(stand.build, { ...umfeld, bekannter: fruehere(stand.build) }) : [
       h('p', { class: 'leise' }, T('Path of Building ist ein kostenloses Programm, das deinen Charakter mit deiner Anmeldung vom Spiel lädt und den Schaden ausrechnet. Von dort kommt alles mit einem Code hierher.')),
       h('ol', { class: 'importschritte' },
-        zeile(1, T('In Path of Building (für PoE 2) auf'), ' ', taste('Import/Export Build'), ' ', T('klicken, bei'), ' ', taste('Authorize with Path of Exile'), ' ', T('anmelden und deinen Charakter laden.')),
-        zeile(2, T('Darunter auf'), ' ', taste('Generate'), ' ', T('und dann auf'), ' ', taste('Copy'), ' ', T('klicken.')),
-        zeile(3, T('Hier einfügen. Fertig.'))),
+        zeile(1, T('In Path of Building (für PoE 2) auf'), ' ', taste('Import/Export Build'), ' ', T('klicken, bei'), ' ', taste('Authorize with Path of Exile'), ' ', T('anmelden und dann auf'), ' ', taste('Start'), ' ', T('klicken.')),
+        zeile(2, T('Deinen Charakter auswählen. Dann erst auf'), ' ', taste('Passive Tree and Jewels'), ' ', T('und danach auf'), ' ', taste('Items and Skills'), ' ', T('klicken.')),
+        zeile(3, T('Darunter auf'), ' ', taste('Generate'), ' ', T('und dann auf'), ' ', taste('Copy'), ' ', T('klicken.')),
+        zeile(4, T('Hier einfügen. Fertig.'))),
       h('div', { class: 'importfeld' }, h('button', { type: 'button', class: 'haupt', disabled: Boolean(stand.laedt), onclick: ausAblage }, stand.laedt ? T('Wird gelesen …') : T('Aus Zwischenablage einfügen')), feld),
       stand.fehler ? h('p', { class: 'warnung' }, stand.fehler) : null,
       h('p', { class: 'leise klein' }, T('Das geht auch mit Builds aus Guides, wenn dort ein Code für Path of Building oder ein Link von pobb.in steht.'), ' ', h('a', { href: 'https://pathofbuilding.community', target: '_blank', rel: 'noopener noreferrer' }, T('Path of Building herunterladen ↗')))],
