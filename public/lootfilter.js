@@ -1,9 +1,9 @@
 // Lootfilter zum Zusammenklicken: Beute fällt auf den Boden wie im Spiel, jede Einstellung wirkt sofort auf die Schilder.
 import { holeKlassen, holeWissen } from './daten.js';
 import { $, api, h, melde, mitTipp, speicher, toast } from './dom.js';
-import { namen, passt, suchtext, uhrzeit } from './format.js';
-import { bild, geld } from './karten.js';
-import { DATEINAME, FARBEN, GRENZEN, HAENDE, KLASSE, KOERPER, STILE, STRENGEN, TOENE, WAHLSTILE, aussehen, baueRegeln, wegUnter, werte, wunschliste } from './lootregeln.js';
+import { namen, passt, suchtext, uhrzeit, umgerechnet, zahl } from './format.js';
+import { bild, geld, waehrungsbild, waehrungsname } from './karten.js';
+import { AB, ARTEN, DATEINAME, FARBEN, GROESSEN, HAENDE, KLASSE, KOERPER, STILE, STRENGEN, TOENE, WAHL, WAHLSTILE, aussehen, baueRegeln, grenzen, leereEinstellungen, wegUnter, werte, wunschliste } from './lootregeln.js';
 import { alleCharaktere } from './planer.js';
 import { klassenZu } from './suche.js';
 import { GEBIET, SPRACHE, T } from './sprache.js';
@@ -30,6 +30,7 @@ let mehr = speicher('lootmehr') === '1'; // die einfache Ansicht ist Standard
 let ohne = false; // Boden ohne Filter zeigen, zum Vergleich
 let waehltKlasse = false;
 let schreibt = false;
+let blinkt = null; // Art, die gerade umgestellt wurde: ihre Schilder leuchten kurz auf
 
 const zufall = (l) => l[Math.floor(Math.random() * l.length)];
 const zwischen = (a, b) => a + Math.floor(Math.random() * (b - a + 1));
@@ -57,11 +58,13 @@ function wuerfleBeute() {
   const flaschen = ['Lesser', 'Medium', 'Greater', 'Grand', 'Giant', 'Colossal', 'Gargantuan', 'Transcendent', 'Ultimate'];
   const flasche = flaschen[Math.min(flaschen.length - 1, Math.floor(gebiet / 7.5))];
   const karte = gebiet - 64;
+  const eines = (...kategorien) => wuerfle(material.filter((i) => kategorien.includes(i.kategorie)), 1).map(ausMaterial);
+  const grund = (klasse, name, seltenheit, aus = () => true) => wuerfle(wissen.basen.filter((b) => b.klasse === klasse && aus(b)), 1).map((b) => ausBasis(b, seltenheit, { klasse: name }));
   const l = [
     ...wuerfle(teile, 7).map((b) => ausBasis(b, zufall(seltenheiten))), ...wuerfle(passend, 3).map((b, i) => ausBasis(b, ['Rare', 'Magic', 'Normal'][i])),
     ...wuerfle(lage.uniques.filter((i) => !i.verderbt && i.stufe <= gebiet && KLASSE[i.klasse] && !/^Rune/.test(i.basis)), 2).map(ausUnique),
     ...wuerfle(spanne(0, 0.002), 3).map(ausMaterial), ...wuerfle(spanne(0.002, 0.1), 3).map(ausMaterial), ...wuerfle(spanne(0.1, 1), 1).map(ausMaterial), ...wuerfle(spanne(1, 60), 1).map(ausMaterial),
-    ...wuerfle(gemmen, 1).map(ausMaterial), ...wissen.basen.filter((b) => b.name === `${flasche} Life Flask`).map((b) => ausBasis(b, 'Magic', { klasse: 'Life Flasks' })),
+    ...wuerfle(gemmen, 2).map(ausMaterial), ...eines('Runes', 'SoulCores', 'Idols'), ...eines('Ritual'), ...grund('Jewel', 'Jewels', zufall(['Magic', 'Rare'])), ...grund('UtilityFlask', 'Charms', 'Magic', (b) => / Charm$/.test(b.name)), ...wissen.basen.filter((b) => b.name === `${flasche} Life Flask`).map((b) => ausBasis(b, 'Magic', { klasse: 'Life Flasks' })),
     ...(karte > 0 ? [wegstein(Math.min(16, karte)), wegstein(Math.max(1, karte - 9))] : []),
     { klasse: 'Gold', name: 'Gold', titel: T`${(gebiet * zwischen(3, 9)).toLocaleString(GEBIET)} Gold`, gebiet, stapel: gebiet * 5, schluessel: ':Gold' },
   ].filter(Boolean);
@@ -102,30 +105,32 @@ function schildStil(a) {
 }
 const schildKlasse = (a) => `schild${a?.strahl ? (a.strahl.endsWith('Temp') ? ' strahl kurz' : ' strahl') : ''}${a ? '' : ' geist'}`;
 const regelFuer = (d) => werte(regeln, d);
+const zeig = (r) => aussehen(r, e);
 /** So sehen Schilder ohne Filter aus: alle gleich groß, nur die Schriftfarbe zeigt die Seltenheit. */
 const ohneFilter = (d) => ({ groesse: 32, text: FARBEN[d.seltenheit] ?? FARBEN.waehrung, rand: [0, 0, 0, 0], grund: [0, 0, 0, 200] });
 const URTEIL = { jackpot: T('Unbedingt mitnehmen'), liste: T('Mitnehmen, danach suchst du'), wertvoll: T('Mitnehmen'), gut: T('Mitnehmen'), quest: T('Mitnehmen'), fuerdich: T('Ansehen, das passt zu dir'), normal: T('Kannst du mitnehmen'), klein: T('Kannst du liegen lassen'), weg: T('Siehst du im Spiel nicht') };
 
 function schild(d, neu) {
   const r = regelFuer(d);
-  const a = ohne ? ohneFilter(d) : r ? aussehen(r) : null;
+  const a = ohne ? ohneFilter(d) : r ? zeig(r) : null;
   const licht = `${schildStil(a)}--x:${d.x}px;--y:${d.y}px;--warte:${d.nr * 45}ms;${a ? '' : `--text:${farbe(FARBEN[d.seltenheit] ?? FARBEN.waehrung)};`}`;
-  return mitTipp(h('button', { type: 'button', class: `${schildKlasse(a)}${neu ? ' faellt' : ''}${gewaehlt === d.nr ? ' an' : ''}`, style: licht, 'aria-label': a ? d.titel : T`${d.titel}, versteckt`, 'data-nr': String(d.nr), onclick: () => { gewaehlt = gewaehlt === d.nr ? null : d.nr; zeichneNeu(); } }, d.titel),
+  return mitTipp(h('button', { type: 'button', class: `${schildKlasse(a)}${neu ? ' faellt' : ''}${blinkt && r?.art === blinkt ? ' blinkt' : ''}${gewaehlt === d.nr ? ' an' : ''}`, style: licht, 'aria-label': a ? d.titel : T`${d.titel}, versteckt`, 'data-nr': String(d.nr), onclick: () => { gewaehlt = gewaehlt === d.nr ? null : d.nr; zeichneNeu(); } }, d.titel),
     () => [h('strong', {}, d.titel), d.moeglich ? h('div', { class: 'klein' }, T`Das könnte sein: ${d.moeglich.slice(0, 4).join(', ')}`) : null, d.preis ? h('p', {}, T('üblicher Preis'), ' ', geld(d.preis, lage, { stapel: !d.moeglich })) : null,
       h('p', {}, a ? r?.grund : T`Versteckt: ${r?.grund ?? ''}`), a?.ton ? h('div', { class: 'leise klein' }, T('Mit Ton, damit du es nicht übersiehst')) : null]);
 }
 
 function boden(neu) {
   const sichtbar = beute.map((d) => [d, regelFuer(d)]).filter(([, r]) => r && r.stil !== 'weg');
-  const punkte = sichtbar.flatMap(([d, r]) => { const k = aussehen(r).karte; return k ? [h('i', { class: `punkt form-${k[2].toLowerCase()} gross-${k[0]}`, style: `left:${18 + ((d.nr * 37) % 66)}%;top:${20 + ((d.nr * 53) % 60)}%;background:${LICHT[k[1]]}` })] : []; });
+  const punkte = sichtbar.flatMap(([d, r]) => { const k = zeig(r).karte; return k ? [h('i', { class: `punkt form-${k[2].toLowerCase()} gross-${k[0]}`, style: `left:${18 + ((d.nr * 37) % 66)}%;top:${20 + ((d.nr * 53) % 60)}%;background:${LICHT[k[1]]}` })] : []; });
   const wechsler = (name, l, tu) => h('div', { class: 'gruppe', role: 'group', 'aria-label': name }, l.map(([id, text, an]) => h('button', { type: 'button', class: an ? 'an' : null, 'aria-pressed': String(an), onclick: () => tu(id) }, text)));
   return h('div', { class: 'boden' },
+    h('div', { class: 'beispiel' }, h('strong', {}, T('Beispielbild')), h('span', { class: 'leise klein' }, T('Ausgewürfelte Beute. So siehst du, was deine Einstellungen im Spiel ändern.'))),
     h('div', { class: `bodenkopf${mehr ? '' : ' einfach'}` },
       wechsler(T('Vergleich'), [[true, T('Ohne Filter'), ohne], [false, T('Mit Filter'), !ohne]], (x) => { ohne = x; zeichne(); }),
       mehr ? wechsler(T('Wo bist du unterwegs?'), GEBIETE.map(([lv, name]) => [lv, name, lv === gebiet]), (lv) => { gebiet = lv; speicher('lootgebiet', String(lv)); wuerfleBeute(); zeichne(true); }) : null,
-      h('button', { type: 'button', class: 'drehen', onclick: () => { wuerfleBeute(); zeichne(true); } }, T('Neue Beute fallen lassen')),
+      h('button', { type: 'button', class: 'drehen', onclick: () => { wuerfleBeute(); zeichne(true); } }, T('Andere Beispiele')),
       mehr && !ohne ? h('span', { class: 'leise klein' }, T`${beute.length - sichtbar.length} von ${beute.length} versteckt`) : null),
-    mehr && !ohne ? h('div', { class: 'minikarte', 'aria-hidden': 'true' }, punkte) : null,
+    mehr && !ohne && e.karte ? h('div', { class: 'minikarte', 'aria-hidden': 'true' }, punkte) : null,
     h('div', { class: 'haufen' }, beute.map((d) => schild(d, neu))));
 }
 
@@ -139,18 +144,18 @@ function wahlleiste() {
   return h('div', { class: 'lootwahl' }, bild(d.bild, d.titel, 'platzbild'),
     h('div', { class: 'lootname' }, h('strong', { style: `color:${farbe(FARBEN[d.seltenheit] ?? FARBEN.waehrung)}` }, d.titel), h('span', { class: 'leise klein' }, [zusatz, r?.grund].filter(Boolean).join(' · ')), d.preis ? h('span', { class: 'klein' }, geld(d.preis, lage, { stapel: !d.moeglich })) : null),
     !mehr ? h('div', { class: 'urteil' }, h('strong', {}, URTEIL[r?.stil ?? 'normal']), h('button', { type: 'button', class: 'leiser klein', onclick: () => zeigeMehr(true) }, T('Selbst bestimmen'))) :
-    h('div', { class: 'stilwahl', role: 'group', 'aria-label': T('Aussehen im Spiel') }, WAHLSTILE.map((s) => { const a = aussehen({ stil: s, art: d.seltenheit ?? 'waehrung' });
+    h('div', { class: 'stilwahl', role: 'group', 'aria-label': T('Aussehen im Spiel') }, WAHLSTILE.map((s) => { const a = zeig({ stil: s, farbe: d.seltenheit ?? 'waehrung' });
       return h('button', { type: 'button', class: `${schildKlasse(a)}${(r?.stil ?? 'normal') === s ? ' an' : ''}`, style: schildStil(a), 'aria-pressed': String(r?.stil === s), onclick: () => aendere((x) => { x.eigene[d.schluessel] = s; }) }, STILE[s].name); }),
     eigene ? h('button', { type: 'button', class: 'leiser klein', onclick: () => aendere((x) => { delete x.eigene[d.schluessel]; }) }, T('Wieder automatisch')) : null));
 }
 
 function legende() {
-  const zeile = (stil, text, art = 'waehrung') => { const a = aussehen({ stil, art }); return h('div', {}, h('span', { class: schildKlasse(a).replace(' strahl', ''), style: schildStil(a) }, STILE[stil].name), h('span', { class: 'klein leise' }, text)); };
+  const zeile = (stil, text, farbe = 'waehrung') => { const a = zeig({ stil, farbe }); return h('div', {}, h('span', { class: schildKlasse(a).replace(' strahl', ''), style: schildStil(a) }, STILE[stil].name), h('span', { class: 'klein leise' }, text)); };
   if (!mehr) return h('div', { class: 'legende einfach' }, h('h3', {}, T('Was heißt das am Boden?')), h('div', {}, zeile('jackpot', URTEIL.jackpot), zeile('wertvoll', URTEIL.wertvoll), zeile('fuerdich', URTEIL.fuerdich, 'Rare'), zeile('klein', URTEIL.klein)));
-  const ab = (stil) => [T('ab '), geld(GRENZEN.find(([s]) => s === stil)[1], lage)];
+  const ab = (stil) => [T('ab '), geld(grenzen(e.ab).find(([s]) => s === stil)[1], lage)];
   const weg = wegUnter(e.strenge);
   return h('div', { class: 'legende' }, h('h3', {}, T('So liest du die Schilder')),
-    h('div', {}, zeile('jackpot', [...ab('jackpot'), T(', roter Strahl und Ton')]), zeile('wertvoll', [...ab('wertvoll'), T(', oranger Strahl und Ton')]), zeile('gut', ab('gut')), zeile('normal', T('kleiner Wert, Mitnehmen lohnt')),
+    h('div', {}, zeile('jackpot', ab('jackpot')), zeile('wertvoll', ab('wertvoll')), zeile('gut', ab('gut')), zeile('normal', T('kleiner Wert, Mitnehmen lohnt')),
       zeile('klein', weg ? T('Kleinkram, das Billigste verschwindet in Karten ganz') : T('Kleinkram')), zeile('fuerdich', T('seltene Ausrüstung, die zu deiner Klasse passt'), 'Rare'), zeile('liste', T('fehlt dir noch im Planer oder steht auf der Merkliste'), 'Unique')),
     h('p', { class: 'klein leise' }, T('Die Preise kommen aus deiner Liga und werden bei jedem Übernehmen neu eingerechnet.')));
 }
@@ -187,8 +192,36 @@ function klassenteil() {
     h('h3', {}, T('Am Körper')), h('div', { class: 'lootkacheln breit' }, SCHUTZARTEN.map(([a, name, wert]) => kachel(e.schutz.includes(a), muster((b) => b.klasse === 'Body Armour' && !/^Rune/.test(b.name) && b.werte[wert] && SCHUTZARTEN.every(([, , w]) => w === wert || !b.werte[w])), name, () => aendere((x) => { x.schutz = schalte(x.schutz, a); })))));
 }
 
-const tonteil = () => h('section', { class: 'lootteil' }, h('h2', {}, T('Töne')), h('div', { class: 'reiter unter' }, TOENE.map(([id, name]) => h('button', { type: 'button', class: id === e.ton ? 'an' : null, 'aria-pressed': String(id === e.ton), onclick: () => aendere((x) => { x.ton = id; }) }, name))),
-  h('p', { class: 'klein leise' }, T('Bei wertvollen Funden spielt das Spiel einen Ton. Anhören kannst du ihn erst dort.')));
+/** Eine Kachel je Art von Beute. Ein Klick schaltet weiter, die passenden Schilder links leuchten kurz auf. */
+function artenteil() {
+  const material = (pruefe) => lage.items.find((i) => i.art === 'boerse' && i.bild && pruefe(i))?.bild;
+  const basis = (pruefe) => wissen.basen.find((b) => b.bild && pruefe(b))?.bild;
+  const BILD = {
+    waehrung: material((i) => i.name === 'Divine Orb'), gemme: material((i) => /^Uncut Skill Gem/.test(i.name)), rune: material((i) => i.kategorie === 'Runes'), omen: material((i) => i.kategorie === 'Ritual'),
+    unique: lage.uniques.filter((i) => i.bild && i.klasse === 'Amulet').sort((a, b) => b.preis - a.preis)[0]?.bild, juwel: basis((b) => b.klasse === 'Jewel'), wegstein: basis((b) => b.name === 'Waystone (Tier 15)'), phiole: basis((b) => b.name === 'Ultimate Life Flask'),
+    selten: basis((b) => b.klasse === 'Body Armour' && b.level >= 60), magisch: basis((b) => b.klasse === 'Helmet' && b.level >= 40), einfach: basis((b) => b.klasse === 'Boots'),
+  };
+  return h('section', { class: 'lootteil' }, h('h2', {}, T('Was willst du am Boden sehen?')), h('p', { class: 'klein leise' }, T('Klick auf ein Bild schaltet es um. „Automatisch“ richtet sich nach deiner Wahl oben.')),
+    h('div', { class: 'lootkacheln arten' }, ARTEN.map(([id, name, moeglich]) => {
+      const jetzt = e.arten[id] ?? 'auto';
+      const danach = ['auto', ...moeglich, 'auto'][['auto', ...moeglich].indexOf(jetzt) + 1];
+      return h('button', { type: 'button', class: `lootkachel wahl-${jetzt}`, 'aria-label': `${name}: ${WAHL[jetzt]}`, onclick: () => { blinkt = id; aendere((x) => { delete x.arten[id]; if (danach !== 'auto') x.arten[id] = danach; }); blinkt = null; } },
+        BILD[id] ? bild(BILD[id], name, 'kachelbild') : h('i', { class: 'kachelbild goldhaufen', 'aria-hidden': 'true' }), h('span', {}, name), h('strong', {}, WAHL[jetzt]));
+    })),
+    Object.keys(e.arten).length ? h('button', { type: 'button', class: 'leiser klein', onclick: () => aendere((x) => { x.arten = {}; }) }, T('Alles auf „Automatisch“')) : null);
+}
+
+/** Aussehen und Töne: je Zeile eine Entscheidung. */
+function aussehenteil() {
+  const zeile = (name, feld, l) => h('div', { class: 'regelzeile' }, h('span', {}, name), h('div', { class: 'gruppe', role: 'group', 'aria-label': name }, l.map(([wert, text]) => h('button', { type: 'button', class: e[feld] === wert ? 'an' : null, 'aria-pressed': String(e[feld] === wert), onclick: () => aendere((x) => { x[feld] = wert; }) }, text))));
+  const anAus = [[true, T('An')], [false, T('Aus')]];
+  const muenze = lage.kurse.exalted ? 'exalted' : 'divine';
+  const preis = (wert) => { const n = umgerechnet(wert, muenze, lage.kurse).wert; return `${zahl(n > 10 ? Math.round(n) : n)} `; };
+  return h('section', { class: 'lootteil' }, h('h2', {}, T('Aussehen und Töne')),
+    zeile(T('Größe der Schilder'), 'groesse', GROESSEN), zeile(T('Lichtstrahl bei guten Funden'), 'strahlen', anAus), zeile(T('Zeichen auf der Minikarte'), 'karte', anAus), zeile(T('Ton bei guten Funden'), 'ton', TOENE),
+    zeile(T('Wertvoll ist etwas ab'), 'ab', Object.entries(AB).map(([id, wert]) => [id, h('span', { class: 'geld' }, preis(wert), waehrungsbild(muenze, lage))])),
+    h('p', { class: 'klein leise' }, h('span', { class: 'geld' }, waehrungsbild(muenze, lage), ` = ${waehrungsname(muenze, lage)}. `), T('Die Töne kannst du erst im Spiel hören.')));
+}
 
 /** Ein Gegenstand nach Namen: fällt auf den Boden und ist gleich ausgewählt. */
 function lasseFallen(d) {
@@ -220,7 +253,7 @@ function eigeneTeil() {
     vorschlaege.hidden = !suche.value.trim();
   }, onblur: () => { setTimeout(() => { vorschlaege.hidden = true; }, 150); } });
   return h('section', { class: 'lootteil' }, h('h2', {}, T('Deine eigenen Regeln')), h('div', { class: 'statsuche' }, suche, vorschlaege),
-    eintraege.length ? h('div', { class: 'eigene' }, eintraege.map(([k, stil]) => { const d = findeDing(k); const a = aussehen({ stil, art: k.split(':')[0] || 'waehrung' });
+    eintraege.length ? h('div', { class: 'eigene' }, eintraege.map(([k, stil]) => { const d = findeDing(k); const a = zeig({ stil, farbe: k.split(':')[0] || 'waehrung' });
       return h('span', {}, h('button', { type: 'button', class: schildKlasse(a).replace(' strahl', ''), style: `${schildStil(a)}${a ? '' : `--text:${farbe(FARBEN.Normal)};`}`, title: STILE[stil].name, onclick: () => lasseFallen(d) }, d.titel),
         h('button', { type: 'button', class: 'zu', title: T('Regel löschen'), 'aria-label': T`Regel für ${d.titel} löschen`, onclick: () => aendere((x) => { delete x.eigene[k]; }) }, '✕')); }))
       : h('p', { class: 'klein leise' }, T('Noch keine. Klick links auf ein Schild oder such hier nach einem Gegenstand.')));
@@ -228,7 +261,10 @@ function eigeneTeil() {
 
 // ---------- Ins Spiel ----------
 /** Nur was den Filter wirklich ändert; die Reihenfolge des Anklickens zählt nicht. */
-const kern = (x) => JSON.stringify([x.strenge, x.ton, [...x.haende].sort(), [...x.schutz].sort(), Object.entries(x.eigene).sort()]);
+const kern = (x) => {
+  const y = { ...leereEinstellungen(), ...x };
+  return JSON.stringify([y.strenge, y.ton, y.ab, y.groesse, y.strahlen, y.karte, [...y.haende].sort(), [...y.schutz].sort(), Object.entries(y.arten).sort(), Object.entries(y.eigene).sort()]);
+};
 const liste = (l) => JSON.stringify((l ?? []).map((w) => `${w.unique}:${w.name}`).sort());
 
 function zustand() {
@@ -274,8 +310,8 @@ function zeichne(neu = false) {
   const scroll = [inhalt.scrollTop, document.querySelector('.lootregler')?.scrollTop ?? 0];
   const [text, art] = zustand();
   const regler = zeigeSchritte ? [schritte()] : [
-    ...(mehr ? [strengeWahl(), klassenteil(), tonteil(), eigeneTeil()] : [klassenwahl(), strengeWahl()]),
-    h('button', { type: 'button', class: 'drehen lootmehr', onclick: () => zeigeMehr(!mehr) }, mehr ? T('Einfache Ansicht') : T('Mehr einstellen (Waffen, Töne, eigene Regeln)')),
+    ...(mehr ? [strengeWahl(), artenteil(), klassenteil(), aussehenteil(), eigeneTeil()] : [klassenwahl(), strengeWahl()]),
+    h('button', { type: 'button', class: 'drehen lootmehr', onclick: () => zeigeMehr(!mehr) }, mehr ? T('Einfache Ansicht') : [h('strong', {}, T('Mehr einstellen')), h('span', { class: 'klein leise' }, T('Gemmen, Währung, Juwelen, Waffen, Größe, Töne, eigene Regeln'))]),
     h('div', { class: 'lootleiste' }, h('div', {}, mehr ? null : nummer(3), h('button', { type: 'button', class: 'haupt', disabled: !daten.ordner || schreibt || offen(), onclick: uebernimm }, schreibt ? T('Wird gespeichert …') : T('Ins Spiel übernehmen')), h('span', { class: `klein ${art}` }, text,
       daten.stand ? [' ', h('button', { type: 'button', class: 'leiser klein', onclick: async () => { kopiertOk = await kopiere(); zeigeSchritte = true; zeichne(); } }, T('Anleitung zeigen'))] : null)))];
   inhalt.replaceChildren(h('div', { class: 'lootseite' },

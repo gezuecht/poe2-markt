@@ -14,7 +14,7 @@ Merkliste, Charaktere und Anmeldung bleiben erhalten. Welche Version du hast, st
 
 - **Suche:** Sag, was du brauchst (Level, Budget, Art, Seltenheit, Eigenschaften). Passende Uniques erscheinen sofort mit üblichem Preis, alles andere öffnet sich auf der offiziellen Handelsseite.
 - **Meine Klasse:** Fertigkeiten und Unterstützungsgemmen wählen, dazu passende Uniques, die besten Grundgegenstände und ein Levelplan.
-- **Lootfilter:** Klasse und Menge wählen. Wertvolles sticht heraus, Schrott verschwindet.
+- **Lootfilter:** Klasse und Menge wählen. Wertvolles sticht heraus, Schrott verschwindet. Auf Wunsch einzeln einstellbar: Gemmen, Währung, Juwelen, Waffen, Größe, Töne und eigene Regeln.
 - **Planer, Item-Prüfer, Merkliste, Tauschrechner** und ein Bereich zum Nachschlagen von Fertigkeiten, Runen und Begriffen.
 - **Vor dem Spiel:** F4 oder beide Gamepad-Sticks holen die App nach vorn und wieder weg.
 
@@ -51,7 +51,7 @@ Windows 10 or 11 (64-bit), no administrator rights needed. The app starts in Ger
 
 - **Search:** say what you need (level, budget, type, rarity, properties). Matching uniques appear right away with their usual price, everything else opens on the official trade site.
 - **My class:** pick skills and support gems for your class and get matching uniques, the best base items and a level plan.
-- **Loot filter:** choose your class and how much you want to see. Valuable drops stand out, junk disappears.
+- **Loot filter:** choose your class and how much you want to see. Valuable drops stand out, junk disappears. If you like, set gems, currency, jewels, weapons, size, sounds and your own rules one by one.
 - **Planner, item check, watchlist, exchange calculator** and a place to look up skills, runes and terms.
 - **In front of the game:** F4 or both gamepad sticks bring the app up and hide it again.
 

@@ -95,7 +95,7 @@ async function schreibeFilter({ liga, einstellungen }) {
   const wuensche = wunschliste(await charaktere.alle(), await merkliste.alle(), liga, k.items);
   const regeln = baueRegeln({ einstellungen: e, items: k.items, wuensche, kennt: (n) => namen.ids(n).length > 0 });
   const kopf = [`Liga: ${liga}, Preise vom ${new Date(k.stand ?? Date.now()).toLocaleString('de-DE')}`, 'Diese Datei schreibt die App. Eigene Änderungen gehen beim nächsten Übernehmen verloren.'];
-  return lootfilter.schreibe(alsText(regeln, { ton: e.ton, kopf }), e, { liga, preise: k.stand, wuensche });
+  return lootfilter.schreibe(alsText(regeln, { ...e, kopf }), e, { liga, preise: k.stand, wuensche });
 }
 
 const API = {

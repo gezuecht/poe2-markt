@@ -31,7 +31,16 @@ export const STRENGEN = [
   ['aufgeraeumt', T('Aufgeräumt'), T('Fremde Ausrüstung wird klein oder verschwindet.')],
   ['streng', T('Streng'), T('Nur noch, was sich wirklich lohnt. Für Karten.')],
 ];
+/** Jede Art von Beute lässt sich einzeln umstellen: automatisch nach der Strenge oder eine dieser beiden Möglichkeiten. */
+export const ARTEN = [
+  ['waehrung', T('Währung'), ['alles', 'gutes']], ['gemme', T('Gemmen'), ['alles', 'gutes']], ['rune', T('Runen und Kerne'), ['alles', 'gutes']], ['omen', T('Omen'), ['alles', 'gutes']],
+  ['unique', T('Einzigartiges'), ['alles', 'gutes']], ['juwel', T('Juwelen'), ['alles', 'gutes']], ['wegstein', T('Wegsteine und Tafeln'), ['alles', 'gutes']], ['phiole', T('Fläschchen und Phiolen'), ['alles', 'nichts']],
+  ['selten', T('Seltene Ausrüstung'), ['alles', 'passend']], ['magisch', T('Magische Ausrüstung'), ['alles', 'nichts']], ['einfach', T('Einfache Ausrüstung'), ['alles', 'nichts']], ['gold', T('Gold'), ['alles', 'nichts']],
+];
+export const WAHL = { auto: T('Automatisch'), alles: T('Alles zeigen'), gutes: T('Nur Gutes'), passend: T('Nur Passendes'), nichts: T('Nichts zeigen') };
+const GERING = ['normal', 'klein']; // fällt bei "Nur Gutes" weg
 export const TOENE = [['aus', T('Aus'), 0], ['leise', T('Leise'), 80], ['normal', T('Normal'), 160], ['laut', T('Laut'), 300]];
+export const GROESSEN = [['klein', T('Klein'), 0.85], ['normal', T('Normal'), 1], ['gross', T('Groß'), 1.2]];
 
 /** So sieht ein Schild am Boden aus. "text: null" nimmt die Farbe der Art. "karte" ist Größe (0 groß), Farbe, Form. */
 export const STILE = {
@@ -56,23 +65,29 @@ export const FARBEN = {
 const FARBE_AUS = { Runes: 'rune', SoulCores: 'rune', Idols: 'rune', Abyss: 'rune', Ritual: 'omen', LineageSupportGems: 'gemme', PrecursorTablets: 'wegstein', Fragments: 'wegstein' };
 
 /** Ab welchem Preis (in Göttlichen Sphären) welches Aussehen? Gerechnet wird in Göttlichen, weil deren Wert im Lauf einer Liga am stabilsten bleibt. */
-export const GRENZEN = [['jackpot', 1], ['wertvoll', 0.1], ['gut', 0.015], ['normal', 0.002], ['klein', 0]];
+export const AB = { frueh: 0.03, normal: 0.1, spaet: 0.3 }; // ab hier "Wertvoll", ab dem Zehnfachen "Sehr wertvoll"
+export const grenzen = (ab = 'normal') => [['jackpot', AB[ab] * 10], ['wertvoll', AB[ab]], ['gut', 0.015], ['normal', 0.002], ['klein', 0]];
+const STUFEN = grenzen().map(([stil]) => stil);
 const WEG_UNTER = { alles: 0, entspannt: 0, aufgeraeumt: 0.0005, streng: 0.002 };
 export const wegUnter = (strenge) => WEG_UNTER[strenge];
-export const stilFuer = (preis, strenge) => (preis < WEG_UNTER[strenge] ? 'weg' : GRENZEN.find(([, ab]) => preis >= ab)[0]);
+export const stilFuer = (preis, strenge, ab) => (preis < WEG_UNTER[strenge] ? 'weg' : grenzen(ab).find(([, von]) => preis >= von)[0]);
 
-export const leereEinstellungen = () => ({ strenge: 'entspannt', klasse: null, haende: [], schutz: [], ton: 'normal', eigene: {} });
+export const leereEinstellungen = () => ({ strenge: 'entspannt', klasse: null, haende: [], schutz: [], arten: {}, ab: 'normal', groesse: 'normal', strahlen: true, karte: true, ton: 'normal', eigene: {} });
 
 const SCHLUESSEL = /^(|Normal|Magic|Rare|Unique):[^"\r\n\t]{1,100}$/;
 /** Prüft die Einstellungen und gibt eine saubere Kopie zurück. */
 export function pruefeEinstellungen(e) {
   const eines = (v, erlaubt) => { if (!erlaubt.includes(v)) throw new Error(T('Ungültige Einstellung im Lootfilter')); return v; };
   const liste = (l, erlaubt) => { if (!Array.isArray(l)) throw new Error(T('Ungültige Einstellung im Lootfilter')); return [...new Set(l.map((x) => eines(x, erlaubt)))]; };
-  const eigene = Object.entries(e?.eigene ?? {});
+  if (!e || typeof e !== 'object') throw new Error(T('Ungültige Einstellung im Lootfilter'));
+  e = { ...leereEinstellungen(), ...e }; // ältere Fassungen kannten noch nicht alles
+  const eigene = Object.entries(e.eigene ?? {});
   if (eigene.length > 300) throw new Error(T('Höchstens 300 eigene Regeln sind möglich.'));
   return {
-    strenge: eines(e?.strenge, STRENGEN.map(([id]) => id)), klasse: typeof e.klasse === 'string' && /^\w{1,30}$/.test(e.klasse) ? e.klasse : null,
-    haende: liste(e.haende, HAENDE), schutz: liste(e.schutz, Object.keys(SCHUTZ)), ton: eines(e.ton, TOENE.map(([id]) => id)),
+    strenge: eines(e.strenge, STRENGEN.map(([id]) => id)), klasse: typeof e.klasse === 'string' && /^\w{1,30}$/.test(e.klasse) ? e.klasse : null,
+    haende: liste(e.haende, HAENDE), schutz: liste(e.schutz, Object.keys(SCHUTZ)),
+    arten: Object.fromEntries(Object.entries(e.arten ?? {}).map(([art, w]) => [art, eines(w, ARTEN.find(([id]) => id === art)?.[2] ?? [])])),
+    ab: eines(e.ab, Object.keys(AB)), groesse: eines(e.groesse, GROESSEN.map(([id]) => id)), strahlen: eines(e.strahlen, [true, false]), karte: eines(e.karte, [true, false]), ton: eines(e.ton, TOENE.map(([id]) => id)),
     eigene: Object.fromEntries(eigene.map(([k, stil]) => { if (!SCHLUESSEL.test(k)) throw new Error(T('Ungültige Einstellung im Lootfilter')); return [k, eines(stil, WAHLSTILE)]; })),
   };
 }
@@ -99,16 +114,17 @@ export function einzelnes(schluessel) {
 }
 const basisAus = (schluessel) => einzelnes(schluessel).find(([k]) => k === 'BaseType')?.[2][0];
 
-/** Preise je Gemmenstufe zu Bereichen mit gleichem Aussehen zusammenfassen: [[von, bis, stil]]. */
-export function gemmenbereiche(items, art, strenge) {
-  const stufen = items.flatMap((i) => { const m = /^Uncut (\w+) Gem \(Level (\d+)\)$/.exec(i.name); return m?.[1] === art ? [[Number(m[2]), stilFuer(i.preis, strenge)]] : []; }).sort((a, b) => a[0] - b[0]);
+/** Preise je Gemmenstufe zu Bereichen mit gleichem Aussehen zusammenfassen: [[von, bis, stil]]. Billige werden klein, verschwinden aber nie von selbst. */
+export function gemmenbereiche(items, art, strenge, ab) {
+  const stilZu = (preis) => { const s = stilFuer(preis, strenge, ab); return s === 'weg' ? 'klein' : s; };
+  const stufen = items.flatMap((i) => { const m = /^Uncut (\w+) Gem \(Level (\d+)\)$/.exec(i.name); return m?.[1] === art ? [[Number(m[2]), stilZu(i.preis)]] : []; }).sort((a, b) => a[0] - b[0]);
   const l = [];
   for (const [n, stil] of stufen) { const letzte = l.at(-1); if (letzte && letzte[2] === stil && letzte[1] === n - 1) letzte[1] = n; else l.push([n, n, stil]); }
   return l;
 }
 
 /** Welches Aussehen bekommt ein Unique? Das Spiel verrät nur den Grundgegenstand; teilen sich mehrere Uniques einen, zählt das teuerste mit Abschlag. */
-export function uniqueStile(items, strenge) {
+export function uniqueStile(items, strenge, ab) {
   const jeBasis = new Map();
   for (const i of items) {
     if (!i.basis || NUR_AUFGEWERTET.test(i.basis)) continue;
@@ -117,11 +133,10 @@ export function uniqueStile(items, strenge) {
     if (!da || (da.verderbt && !i.verderbt) || (da.verderbt === i.verderbt && i.preis > da.preis)) m.set(i.name, i); // unverdorben zählt vor verderbt
     jeBasis.set(i.basis, m);
   }
-  const stufen = GRENZEN.map(([s]) => s);
   return new Map([...jeBasis].map(([basis, m]) => {
-    const nr = [...m.values()].map((i) => stufen.indexOf(stilFuer(i.preis, 'alles')));
+    const nr = [...m.values()].map((i) => STUFEN.indexOf(stilFuer(i.preis, 'alles', ab)));
     const beste = Math.min(...nr);
-    const stil = stufen[Math.max(...nr) > beste ? Math.min(beste + 1, 3) : beste];
+    const stil = STUFEN[Math.max(...nr) > beste ? Math.min(beste + 1, 3) : beste];
     return [basis, stil === 'klein' ? { alles: 'normal', entspannt: 'normal', aufgeraeumt: 'klein', streng: 'weg' }[strenge] : stil];
   }));
 }
@@ -135,31 +150,48 @@ const HOCHWERTIG = ['ItemLevel', '>=', 82];
 export function baueRegeln({ einstellungen: e, items, wuensche = [], kennt = () => true }) {
   const regeln = [];
   const nr = STRENGEN.findIndex(([id]) => id === e.strenge);
-  const regel = (stil, art, grund, ...bed) => { if (stil) regeln.push({ stil, art, grund, bed }); };
-  const je = (stile, ...rest) => regel(stile[nr], ...rest);
+  const wahl = (art) => e.arten[art] ?? 'auto';
+  const strengeFuer = (art) => (wahl(art) === 'auto' ? e.strenge : 'alles');
+  /** Aussehen fest oder je Strenge; was für die Art gewählt ist, geht vor. Ohne Aussehen gibt es keine Regel. */
+  const waehle = (art, stil) => {
+    const je = Array.isArray(stil) ? stil : Array(4).fill(stil);
+    switch (wahl(art)) {
+      case 'alles': return je[0] === 'klein' ? 'normal' : je[0];
+      case 'gutes': return GERING.includes(je[0]) ? 'weg' : je[0];
+      case 'passend': return je[0];
+      case 'nichts': return je[nr] && 'weg';
+      default: return je[nr];
+    }
+  };
+  const regel = (art, stil, farbe, grund, ...bed) => {
+    const s = waehle(art, stil);
+    if (s) regeln.push({ stil: s, art, farbe, grund: s === 'weg' && wahl(art) !== 'auto' ? T('Hast du ausgeblendet') : grund, bed });
+  };
   const gut = (n) => !/["\r\n]/.test(n) && kennt(n);
-  const namen = (stil, art, grund, l, ...bed) => { // sehr lange Namenslisten auf mehrere Regeln verteilen
+  const namen = (art, stil, farbe, grund, l, ...bed) => { // sehr lange Namenslisten auf mehrere Regeln verteilen
     const sauber = [...new Set(l)].filter(gut).sort();
-    for (let i = 0; i < sauber.length; i += 60) regel(stil, art, grund, ['BaseType', '==', sauber.slice(i, i + 60)], ...bed);
+    for (let i = 0; i < sauber.length; i += 60) regel(art, stil, farbe, grund, ['BaseType', '==', sauber.slice(i, i + 60)], ...bed);
   };
 
-  regel('quest', 'quest', T('Gehört zu einer Quest'), ['Class', '==', ['Quest Items', 'Instance Local Items']]);
-  for (const [k, stil] of Object.entries(e.eigene)) if (!basisAus(k) || gut(basisAus(k))) regel(stil, k.split(':')[0] || 'waehrung', T('Deine eigene Regel'), ...einzelnes(k));
+  // Geht allem vor, auch der Auswahl je Art
+  regel(null, 'quest', 'quest', T('Gehört zu einer Quest'), ['Class', '==', ['Quest Items', 'Instance Local Items']]);
+  for (const [k, stil] of Object.entries(e.eigene)) if (!basisAus(k) || gut(basisAus(k))) regel(null, stil, k.split(':')[0] || 'waehrung', T('Deine eigene Regel'), ...einzelnes(k));
   const LISTE = T('Steht auf deinem Einkaufszettel oder deiner Merkliste');
-  namen('liste', 'Unique', LISTE, wuensche.filter((w) => w.unique).map((w) => w.name), ['Rarity', '', ['Unique']]);
-  namen('liste', 'waehrung', LISTE, wuensche.filter((w) => !w.unique).map((w) => w.name));
+  namen(null, 'liste', 'Unique', LISTE, wuensche.filter((w) => w.unique).map((w) => w.name), ['Rarity', '', ['Unique']]);
+  namen(null, 'liste', 'waehrung', LISTE, wuensche.filter((w) => !w.unique).map((w) => w.name));
 
-  regel('normal', 'gold', T('Viel Gold'), ['BaseType', '==', ['Gold']], ['StackSize', '>=', 1000]);
-  je(['klein', 'klein', 'klein', 'weg'], 'gold', T('Gold sammelst du im Vorbeilaufen ein'), ['BaseType', '==', ['Gold']]);
+  regel('gold', 'normal', 'gold', T('Viel Gold'), ['BaseType', '==', ['Gold']], ['StackSize', '>=', 1000]);
+  regel('gold', ['klein', 'klein', 'klein', 'weg'], 'gold', T('Gold sammelst du im Vorbeilaufen ein'), ['BaseType', '==', ['Gold']]);
 
   // Uniques
-  const uniques = uniqueStile(items, e.strenge);
-  for (const s of [...GRENZEN.map(([x]) => x), 'weg']) {
+  const UNIQUE = { jackpot: T('Einzigartig und sehr wertvoll'), wertvoll: T('Einzigartig und wertvoll'), gut: T('Einzigartig, bringt etwas ein'), normal: T('Einzigartig, meist günstig'), klein: T('Einzigartig, aber fast nichts wert') };
+  const uniques = uniqueStile(items, strengeFuer('unique'), e.ab);
+  for (const s of [...STUFEN, 'weg']) {
     const l = [...uniques].filter(([, x]) => x === s).map(([n]) => n);
-    if (s === 'weg') { namen('klein', 'Unique', T('Einzigartig, aber fast nichts wert'), l, ['Rarity', '', ['Unique']], KAMPAGNE); namen('weg', 'Unique', T('Einzigartig, aber fast nichts wert'), l, ['Rarity', '', ['Unique']]); continue; }
-    namen(s, 'Unique', { jackpot: T('Einzigartig und sehr wertvoll'), wertvoll: T('Einzigartig und wertvoll'), gut: T('Einzigartig, bringt etwas ein'), normal: T('Einzigartig, meist günstig'), klein: T('Einzigartig, aber fast nichts wert') }[s], l, ['Rarity', '', ['Unique']]);
+    if (s === 'weg') namen('unique', 'klein', 'Unique', UNIQUE.klein, l, ['Rarity', '', ['Unique']], KAMPAGNE);
+    namen('unique', s, 'Unique', UNIQUE[s] ?? UNIQUE.klein, l, ['Rarity', '', ['Unique']]);
   }
-  regel('gut', 'Unique', T('Einzigartig, Preis unbekannt'), ['Rarity', '', ['Unique']]);
+  regel('unique', 'gut', 'Unique', T('Einzigartig, Preis unbekannt'), ['Rarity', '', ['Unique']]);
 
   // Währung und Material nach Preis; Tafeln stehen je Seltenheit in der Liste, da zählt die günstigste
   const preise = new Map();
@@ -169,59 +201,64 @@ export function baueRegeln({ einstellungen: e, items, wuensche = [], kennt = () 
     if (!da || i.preis < da.preis) preise.set(i.name, i);
   }
   const GRUND = { jackpot: T('Sehr wertvoll'), wertvoll: T('Wertvoll'), gut: T('Bringt etwas ein'), normal: T('Kleiner Wert, Mitnehmen lohnt'), klein: T('Fast nichts wert'), weg: T('Fast nichts wert') };
-  for (const stil of [...GRENZEN.map(([s]) => s), 'weg']) {
-    const jeFarbe = Map.groupBy([...preise.values()].filter((i) => stilFuer(i.preis, e.strenge) === stil), (i) => FARBE_AUS[i.kategorie] ?? 'waehrung');
-    for (const [farbe, l] of jeFarbe) {
+  const artVon = (i) => FARBE_AUS[i.kategorie] ?? 'waehrung';
+  const stilVon = (i) => { const s = stilFuer(i.preis, strengeFuer(artVon(i)), e.ab); return s === 'weg' && artVon(i) === 'gemme' ? 'klein' : s; };
+  for (const stil of [...STUFEN, 'weg']) {
+    const jeArt = Map.groupBy([...preise.values()].filter((i) => stilVon(i) === stil), artVon);
+    for (const [art, l] of jeArt) {
       const n = l.map((i) => i.name);
-      if (stil === 'weg') namen('klein', farbe, GRUND.klein, n, KAMPAGNE); // in der Kampagne zählt jeder Splitter
-      namen(stil, farbe, GRUND[stil], n);
+      if (stil === 'weg') namen(art, 'klein', art, GRUND.klein, n, KAMPAGNE); // in der Kampagne zählt jeder Splitter
+      namen(art, stil, art, GRUND[stil], n);
     }
   }
 
   // Ungeschnittene Gemmen
-  for (const art of ['Skill', 'Spirit']) {
-    const basis = ['BaseType', '', [`Uncut ${art} Gem`]];
-    regel('gut', 'gemme', T('Neue Fertigkeiten kann man in der Kampagne immer brauchen'), basis, KAMPAGNE);
-    for (const [von, bis, stil] of gemmenbereiche(items, art, e.strenge)) regel(stil, 'gemme', GRUND[stil], basis, ...(von === bis ? [['GemLevel', '=', von]] : [['GemLevel', '>=', von], ['GemLevel', '<=', bis]]));
+  const LERNEN = T('Neue Fertigkeiten kann man in der Kampagne immer brauchen');
+  for (const g of ['Skill', 'Spirit']) {
+    const basis = ['BaseType', '', [`Uncut ${g} Gem`]];
+    regel('gemme', 'gut', 'gemme', LERNEN, basis, KAMPAGNE);
+    for (const [von, bis, stil] of gemmenbereiche(items, g, strengeFuer('gemme'), e.ab)) regel('gemme', stil, 'gemme', GRUND[stil], basis, ...(von === bis ? [['GemLevel', '=', von]] : [['GemLevel', '>=', von], ['GemLevel', '<=', bis]]));
   }
-  regel('normal', 'gemme', T('Ungeschnittene Gemme'), ['BaseType', '', ['Uncut Skill Gem', 'Uncut Spirit Gem', 'Uncut Support Gem']]);
+  regel(null, 'normal', 'gemme', LERNEN, ['BaseType', '', ['Uncut Support Gem']], KAMPAGNE);
+  regel('gemme', 'normal', 'gemme', T('Ungeschnittene Gemme'), ['BaseType', '', ['Uncut Skill Gem', 'Uncut Spirit Gem', 'Uncut Support Gem']]);
 
   // Wegsteine: Stufe t öffnet ein Gebiet mit Level 64 + t
   const steine = ['Class', '==', ['Waystones']];
-  for (let t = 16; t >= 1; t--) regel('gut', 'wegstein', T('Wegstein, so hoch wie dein Gebiet oder höher'), steine, ['WaystoneTier', '>=', t], ['AreaLevel', '<=', 64 + t]);
-  for (let t = 16; t >= 5; t--) regel('normal', 'wegstein', T('Wegstein, etwas niedriger als dein Gebiet'), steine, ['WaystoneTier', '>=', t - 3], ['AreaLevel', '<=', 64 + t]);
-  je(['klein', 'klein', 'weg', 'weg'], 'wegstein', T('Wegstein, viel zu niedrig für dein Gebiet'), steine);
+  for (let t = 16; t >= 1; t--) regel('wegstein', 'gut', 'wegstein', T('Wegstein, so hoch wie dein Gebiet oder höher'), steine, ['WaystoneTier', '>=', t], ['AreaLevel', '<=', 64 + t]);
+  for (let t = 16; t >= 5; t--) regel('wegstein', 'normal', 'wegstein', T('Wegstein, etwas niedriger als dein Gebiet'), steine, ['WaystoneTier', '>=', t - 3], ['AreaLevel', '<=', 64 + t]);
+  regel('wegstein', ['klein', 'klein', 'weg', 'weg'], 'wegstein', T('Wegstein, viel zu niedrig für dein Gebiet'), steine);
 
-  regel('normal', 'waehrung', T('Kein Preis bekannt, bleibt deshalb sichtbar'), ['Class', '==', REST]);
+  regel(null, 'normal', 'waehrung', T('Kein Preis bekannt, bleibt deshalb sichtbar'), ['Class', '==', REST]);
 
   // Juwelen, Fläschchen, Phiolen
   const juwelen = ['Class', '==', ['Jewels']];
-  je(['gut', 'gut', 'gut', 'normal'], 'Rare', T('Seltenes Juwel'), juwelen, ['Rarity', '', ['Rare']]);
-  regel('normal', 'Normal', T('Juwel'), juwelen, ['Rarity', '', ['Normal']]);
-  je(['normal', 'normal', 'klein', 'klein'], 'Magic', T('Magisches Juwel'), juwelen, KAMPAGNE);
-  je(['normal', 'normal', 'klein', 'weg'], 'Magic', T('Magisches Juwel'), juwelen);
-  FLAESCHCHEN.forEach(([name], i) => { const naechste = FLAESCHCHEN[i + 1]?.[1]; regel('normal', 'phiole', T('Das beste Fläschchen für dieses Gebiet'), ['BaseType', '==', [`${name} Life Flask`, `${name} Mana Flask`]], naechste ? ['AreaLevel', '<=', naechste + 3] : KAMPAGNE); });
-  je(['klein', 'klein', 'weg', 'weg'], 'phiole', T('Fläschchen in Kartengebieten'), ['BaseType', '==', ['Ultimate Life Flask', 'Ultimate Mana Flask']]);
-  je(['klein', 'weg', 'weg', 'weg'], 'phiole', T('Für dieses Gebiet gibt es schon bessere Fläschchen'), ['Class', '==', ['Life Flasks', 'Mana Flasks']]);
-  regel('normal', 'phiole', T('Phiole'), ['Class', '==', ['Charms']], KAMPAGNE);
-  je(['klein', 'klein', 'weg', 'weg'], 'phiole', T('Phiole'), ['Class', '==', ['Charms']]);
+  regel('juwel', ['gut', 'gut', 'gut', 'normal'], 'Rare', T('Seltenes Juwel'), juwelen, ['Rarity', '', ['Rare']]);
+  regel('juwel', 'normal', 'Normal', T('Juwel'), juwelen, ['Rarity', '', ['Normal']]);
+  regel('juwel', ['normal', 'normal', 'klein', 'klein'], 'Magic', T('Magisches Juwel'), juwelen, KAMPAGNE);
+  regel('juwel', ['normal', 'normal', 'klein', 'weg'], 'Magic', T('Magisches Juwel'), juwelen);
+  FLAESCHCHEN.forEach(([name], i) => { const naechste = FLAESCHCHEN[i + 1]?.[1]; regel('phiole', 'normal', 'phiole', T('Das beste Fläschchen für dieses Gebiet'), ['BaseType', '==', [`${name} Life Flask`, `${name} Mana Flask`]], naechste ? ['AreaLevel', '<=', naechste + 3] : KAMPAGNE); });
+  regel('phiole', ['klein', 'klein', 'weg', 'weg'], 'phiole', T('Fläschchen in Kartengebieten'), ['BaseType', '==', ['Ultimate Life Flask', 'Ultimate Mana Flask']]);
+  regel('phiole', ['klein', 'weg', 'weg', 'weg'], 'phiole', T('Für dieses Gebiet gibt es schon bessere Fläschchen'), ['Class', '==', ['Life Flasks', 'Mana Flasks']]);
+  regel('phiole', 'normal', 'phiole', T('Phiole'), ['Class', '==', ['Charms']], KAMPAGNE);
+  regel('phiole', ['klein', 'klein', 'weg', 'weg'], 'phiole', T('Phiole'), ['Class', '==', ['Charms']]);
 
   // Ausrüstung
   const alle = ['Class', '==', AUSRUESTUNG];
   const besonders = T('Außergewöhnlich: mehr Fassungen oder Qualität als üblich');
-  regel('gut', 'Rare', besonders, ['Class', '==', AUSRUESTUNG.filter((k) => ZWEIHAND.includes(k))], ['Sockets', '>=', 3]);
-  regel('gut', 'Rare', besonders, ['Class', '==', AUSRUESTUNG.filter((k) => !ZWEIHAND.includes(k) && !SCHMUCK.includes(k) && k !== 'Quivers')], ['Sockets', '>=', 2]);
-  regel('gut', 'Rare', besonders, alle, ['Quality', '>=', 21]);
-  regel('gut', 'Rare', T('Selten mit hoher Stufe, lohnt das Aufheben'), alle, ['Rarity', '', ['Rare']], ['UnidentifiedItemTier', '>=', 4], KARTEN);
+  regel(null, 'gut', 'Rare', besonders, ['Class', '==', AUSRUESTUNG.filter((k) => ZWEIHAND.includes(k))], ['Sockets', '>=', 3]);
+  regel(null, 'gut', 'Rare', besonders, ['Class', '==', AUSRUESTUNG.filter((k) => !ZWEIHAND.includes(k) && !SCHMUCK.includes(k) && k !== 'Quivers')], ['Sockets', '>=', 2]);
+  regel(null, 'gut', 'Rare', besonders, alle, ['Quality', '>=', 21]);
+  if (wahl('selten') !== 'passend') regel('selten', 'gut', 'Rare', T('Selten mit hoher Stufe, lohnt das Aufheben'), alle, ['Rarity', '', ['Rare']], ['UnidentifiedItemTier', '>=', 4], KARTEN);
 
   // Je Klasse: was man in der Hand trägt, passende Rüstung, Schmuck. Ohne Angaben passt alles.
   const schutz = e.schutz.length ? Object.keys(SCHUTZ).filter((a) => !e.schutz.includes(a)).map((a) => [SCHUTZ[a], '=', 0]) : [];
   const passend = [[['Class', '==', e.haende.length ? AUSRUESTUNG.filter((k) => e.haende.includes(k)) : HAENDE]], [['Class', '==', KOERPER], ...schutz], [['Class', '==', SCHMUCK]]];
+  const ART = { Rare: 'selten', Magic: 'magisch', Normal: 'einfach' };
   const teile = [ // Seltenheit, Gebiet, passt zu dir?, Grund, Aussehen je Strenge, weitere Bedingung
     ['Rare', null, true, T('Selten und passt zu dir'), ['fuerdich', 'fuerdich', 'fuerdich', null]],
     ['Rare', KAMPAGNE, true, T('Selten und passt zu dir'), [null, null, null, 'fuerdich']],
     ['Rare', KARTEN, true, T('Selten und passt zu dir'), [null, null, null, 'fuerdich'], ['UnidentifiedItemTier', '>=', 3]],
-    ['Rare', null, false, T('Selten, aber nichts für dich'), ['normal', 'normal', 'klein', 'weg']],
+    ['Rare', null, false, T('Selten, aber nichts für dich'), wahl('selten') === 'passend' ? 'weg' : ['normal', 'normal', 'klein', 'weg']],
     ['Magic', KAMPAGNE, true, T('Magisch und passt zu dir'), ['normal', 'normal', 'klein', null]],
     ['Magic', FRUEH, true, T('Magisch und passt zu dir'), [null, null, null, 'klein']],
     ['Magic', KARTEN, true, T('Gute Grundlage zum Verbessern'), ['klein', 'klein', 'klein', null], HOCHWERTIG],
@@ -236,7 +273,7 @@ export function baueRegeln({ einstellungen: e, items, wuensche = [], kennt = () 
   ];
   for (const [seltenheit, gebiet, dich, grund, stile, mehr] of teile) {
     const bed = [['Rarity', '', [seltenheit]], ...(gebiet ? [gebiet] : []), ...(mehr ? [mehr] : [])];
-    for (const wer of dich ? passend : [[alle]]) je(stile, seltenheit, grund, ...wer, ...bed);
+    for (const wer of dich ? passend : [[alle]]) regel(ART[seltenheit], stile, seltenheit, grund, ...wer, ...bed);
   }
   return regeln;
 }
@@ -254,20 +291,21 @@ function gilt([was, wie, wert], ding) {
 export const werte = (regeln, ding) => regeln.find((r) => r.bed.every((b) => gilt(b, ding))) ?? null;
 
 /** Farben und Zeichen einer Regel, für Vorschau und Datei gleich. */
-export function aussehen({ stil, art }) {
+export function aussehen({ stil, farbe }, { groesse = 'normal', strahlen = true, karte = true } = {}) {
   const s = STILE[stil];
   if (stil === 'weg') return null;
-  const eigen = FARBEN[art] ?? FARBEN.Normal;
-  return { ...s, text: [...(s.text ?? eigen), s.blass ?? 255], rand: [...(s.rand ?? eigen), 255] };
+  const eigen = FARBEN[farbe] ?? FARBEN.Normal;
+  const mal = GROESSEN.find(([id]) => id === groesse)[2];
+  return { ...s, groesse: Math.max(18, Math.min(45, Math.round(s.groesse * mal))), strahl: strahlen ? s.strahl : undefined, karte: karte ? s.karte : undefined, text: [...(s.text ?? eigen), s.blass ?? 255], rand: [...(s.rand ?? eigen), 255] };
 }
 
 const zeile = ([was, wie, wert]) => `\t${was} ${wie && wie !== '=' ? `${wie} ` : ''}${Array.isArray(wert) ? wert.map((w) => (was === 'Rarity' ? w : `"${w}"`)).join(' ') : wert}`;
 
-/** Der fertige Filter als Text. "kopf" sind Zeilen für den Anfang der Datei. */
-export function alsText(regeln, { ton = 'normal', kopf = [] } = {}) {
+/** Der fertige Filter als Text, "e" sind die Einstellungen. "kopf" sind Zeilen für den Anfang der Datei. */
+export function alsText(regeln, { kopf = [], ton = 'normal', ...e } = {}) {
   const laut = TOENE.find(([id]) => id === ton)[2];
   const bloecke = regeln.map((r) => {
-    const a = aussehen(r);
+    const a = aussehen(r, e);
     const tun = a ? [
       `SetFontSize ${a.groesse}`, `SetTextColor ${a.text.join(' ')}`, `SetBorderColor ${a.rand.join(' ')}`, `SetBackgroundColor ${a.grund.join(' ')}`,
       ...(a.ton && laut ? [`PlayAlertSound ${a.ton} ${laut}`] : []), ...(a.strahl ? [`PlayEffect ${a.strahl}`] : []), ...(a.karte ? [`MinimapIcon ${a.karte.join(' ')}`] : []),

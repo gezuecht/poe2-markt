@@ -28,8 +28,8 @@ Ersatzweise startet `start.bat` die App im Browser unter http://localhost:8820 (
   kosten, und schlägt für ein Budget Uniques für leere Plätze vor.
 - **Item prüfen:** im Spiel Strg+C auf ein Item, in der App Strg+V. Zeigt bei Uniques den üblichen Preis, bei anderen,
   wie gut die Werte im möglichen Bereich liegen, und sucht ähnliche Angebote.
-- **Lootfilter:** Vergleich „Ohne Filter“ und „Mit Filter“ an fallender Beute, dann Klasse und Menge wählen. Waffen, Töne und
-  eigene Regeln stehen hinter „Mehr einstellen“. „Ins Spiel übernehmen“ schreibt `PoE2-Markt.filter` nach `Dokumente\My Games\Path of Exile 2`, bewertet
+- **Lootfilter:** Vergleich „Ohne Filter“ und „Mit Filter“ an fallender Beute, dann Klasse und Menge wählen. Hinter
+  „Mehr einstellen“ stehen zwölf Arten von Beute (jede automatisch, ganz oder nur das Gute), Waffen, Größe, Strahlen, Töne, Wertgrenze und eigene Regeln. „Ins Spiel übernehmen“ schreibt `PoE2-Markt.filter` nach `Dokumente\My Games\Path of Exile 2`, bewertet
   nach den aktuellen Preisen der Liga; Uniques vom Einkaufszettel und die Merkliste fallen violett auf. Danach im Spiel
   einmal `/itemfilter PoE2-Markt` in den Chat oder den Filter in den Optionen wählen und nach Änderungen neu laden.
 - **Nachschlagen:** Fertigkeiten, Gemmen, Uniques, Runen, Währung, Begriffe, Grundgegenstände und welche Eigenschaften

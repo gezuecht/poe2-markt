@@ -21,7 +21,7 @@ import { hinweise, kosten, leererCharakter, maskeFuerUnique, platzFuer, pruefeCh
 import { handelsadresse, setzeHandelsnamen } from '../public/handel.js';
 import { EN, T, komma, statText, uebersetzt } from '../public/sprache.js';
 import { Lootfilter, spielordner } from '../lib/lootfilter.mjs';
-import { DATEINAME, MARKE, STRENGEN, alsText, baueRegeln, gemmenbereiche, leereEinstellungen, pruefeEinstellungen, werte, wunschliste } from '../public/lootregeln.js';
+import { ARTEN, DATEINAME, MARKE, STRENGEN, alsText, baueRegeln, gemmenbereiche, leereEinstellungen, pruefeEinstellungen, werte, wunschliste } from '../public/lootregeln.js';
 import { erreicht, handelslink, passt, suchtext, umgerechnet, zahl } from '../public/format.js';
 
 const { divine: D, chaos: C, exalted: E } = BASIS;
@@ -507,8 +507,8 @@ test('Lootfilter: Preise, Uniques und Gemmen', () => {
   assert.deepEqual(['Utility Belt', 'Silk Robe', 'Broadhead Quiver', 'Iron Ring'].map((n) => unique(n)), ['jackpot', 'wertvoll', 'weg', 'gut']);
   assert.equal(unique('Broadhead Quiver', 'entspannt'), 'normal');
   const gemme = (gemmenstufe, gebiet, strenge = 'streng') => lootStil(lootEinstellung(strenge), { klasse: '', name: `Uncut Skill Gem (Level ${gemmenstufe})`, gemme: gemmenstufe, gebiet });
-  assert.deepEqual([gemme(19, 70), gemme(18, 70), gemme(17, 70), gemme(16, 70), gemme(5, 20)], ['gut', 'weg', 'weg', 'normal', 'gut']);
-  assert.deepEqual(gemmenbereiche(LOOT, 'Skill', 'streng'), [[17, 18, 'weg'], [19, 19, 'gut']]);
+  assert.deepEqual([gemme(19, 70), gemme(18, 70), gemme(17, 70), gemme(16, 70), gemme(5, 20)], ['gut', 'klein', 'klein', 'normal', 'gut'], 'Gemmen werden klein, verschwinden aber nie von selbst');
+  assert.deepEqual(gemmenbereiche(LOOT, 'Skill', 'streng'), [[17, 18, 'klein'], [19, 19, 'gut']]);
 });
 
 test('Lootfilter: Ausrüstung nach Klasse und Gebiet, Wegsteine, Fläschchen', () => {
@@ -545,6 +545,36 @@ test('Lootfilter: eigene Regeln, Einkaufszettel und Prüfung', () => {
   assert.deepEqual([leereEinstellungen().klasse, leereEinstellungen().haende, leereEinstellungen().schutz], [null, [], []], 'beim ersten Öffnen ist keine Klasse voreingestellt');
   assert.equal(pruefeEinstellungen({ ...e, klasse: 'alle' }).klasse, 'alle');
   for (const falsch of [null, { ...e, strenge: 'x' }, { ...e, haende: ['Shields'] }, { ...e, ton: 1 }, { ...e, eigene: { ':A"\nHide': 'weg' } }, { ...e, eigene: { ':A': 'liste' } }]) assert.throws(() => pruefeEinstellungen(falsch), /Lootfilter/);
+});
+
+test('Lootfilter: Jede Art lässt sich einzeln umstellen', () => {
+  const stil = (arten, ding, strenge = 'streng', mehr = {}) => lootStil(lootEinstellung(strenge, { arten, ...mehr }), { gebiet: 70, ...ding });
+  const probe = (art, wahl, ding, strenge) => [stil({}, ding, strenge), stil({ [art]: wahl }, ding, strenge)];
+  const geld = (name) => ({ klasse: 'Stackable Currency', name });
+  assert.deepEqual(probe('waehrung', 'alles', geld('Scroll of Wisdom')), ['weg', 'normal']);
+  assert.deepEqual(['Divine Orb', 'Chaos Orb', 'Exalted Orb'].map((n) => stil({ waehrung: 'gutes' }, geld(n), 'alles')), ['jackpot', 'gut', 'weg']);
+  assert.equal(stil({ waehrung: 'gutes' }, geld('Neues Ding')), 'normal', 'ohne bekannten Preis bleibt alles sichtbar');
+  const gemme = (g, gebiet) => ({ klasse: '', name: `Uncut Skill Gem (Level ${g})`, gemme: g, gebiet });
+  assert.deepEqual([...probe('gemme', 'gutes', gemme(17, 70)), ...probe('gemme', 'alles', gemme(17, 70)), stil({ gemme: 'gutes' }, gemme(5, 20))], ['klein', 'weg', 'klein', 'normal', 'gut']);
+  assert.equal(stil({ gemme: 'gutes' }, { klasse: '', name: 'Uncut Support Gem (Level 1)', gebiet: 20 }), 'normal');
+  assert.deepEqual(probe('unique', 'gutes', { klasse: 'Quivers', name: 'Broadhead Quiver', seltenheit: 'Unique' }, 'alles'), ['normal', 'weg']);
+  assert.deepEqual(probe('unique', 'alles', { klasse: 'Quivers', name: 'Broadhead Quiver', seltenheit: 'Unique' }), ['weg', 'normal']);
+  assert.deepEqual(probe('juwel', 'gutes', { klasse: 'Jewels', name: 'Ruby', seltenheit: 'Magic' }, 'entspannt'), ['normal', 'weg']);
+  assert.deepEqual(probe('phiole', 'nichts', { klasse: 'Life Flasks', name: 'Ultimate Life Flask', seltenheit: 'Magic', gebiet: 62 }), ['normal', 'weg']);
+  assert.deepEqual(probe('gold', 'nichts', { klasse: 'Gold', name: 'Gold', stapel: 5000 }), ['normal', 'weg']);
+  const bogen = { klasse: 'Bows', name: 'X', seltenheit: 'Rare', fund: 5 };
+  assert.deepEqual([stil({ selten: 'passend' }, bogen, 'alles', { haende: ['Wands'] }), stil({ selten: 'passend' }, bogen, 'streng', { haende: ['Bows'] })], ['weg', 'fuerdich']);
+  assert.deepEqual([stil({ einfach: 'nichts' }, { ...bogen, seltenheit: 'Normal' }, 'alles'), stil({ einfach: 'nichts' }, { ...bogen, seltenheit: 'Normal', fassungen: 3 })], ['weg', 'gut'], 'Außergewöhnliches bleibt');
+  assert.equal(stil({ waehrung: 'gutes' }, geld('Scroll of Wisdom'), 'streng', { eigene: { ':Scroll of Wisdom': 'klein' } }), 'klein', 'die eigene Regel geht vor');
+  assert.deepEqual(['frueh', 'normal', 'spaet'].map((ab) => stil({}, geld('Chaos Orb'), 'entspannt', { ab })), ['wertvoll', 'gut', 'gut']);
+  for (const [id, , moeglich] of ARTEN) for (const w of moeglich) assert.deepEqual(pruefeEinstellungen(lootEinstellung('streng', { arten: { [id]: w } })).arten, { [id]: w });
+  for (const falsch of [{ arten: { gold: 'gutes' } }, { arten: { x: 'alles' } }, { ab: 'x' }, { groesse: 1 }, { karte: 'ja' }]) assert.throws(() => pruefeEinstellungen({ ...leereEinstellungen(), ...falsch }), /Lootfilter/);
+  const { arten, ab, groesse, strahlen, karte, ...alt } = leereEinstellungen();
+  assert.deepEqual(pruefeEinstellungen(alt), leereEinstellungen(), 'Einstellungen aus älteren Fassungen gelten weiter');
+  const text = (mehr) => alsText(baueRegeln({ einstellungen: lootEinstellung('streng', mehr), items: LOOT }), lootEinstellung('streng', mehr));
+  assert.match(text({}), /PlayEffect[^]*MinimapIcon/); assert.doesNotMatch(text({ strahlen: false }), /PlayEffect/); assert.doesNotMatch(text({ karte: false }), /MinimapIcon/);
+  const groessen = (g) => new Set([...text({ groesse: g }).matchAll(/SetFontSize (\d+)/g)].map(([, n]) => Number(n)));
+  assert.ok(Math.max(...groessen('gross')) <= 45 && Math.min(...groessen('klein')) >= 18); assert.ok(groessen('gross').has(38) && !groessen('normal').has(27));
 });
 
 test('Lootfilter: Text versteht das Spiel, unbekannte Namen fehlen', () => {
