@@ -459,6 +459,12 @@ sealed class Fenster : Form
         k.Navigate(adresse + "/");
     }
 
+    /// <summary>
+    /// Kommt man aus der App oder dem Spiel zurück, holt sich das Suchfeld der Handelsseite den Fokus und die Seite springt nach oben.
+    /// Der Klick auf „Zum Versteck reisen“ trifft dann etwas anderes. Darum lässt das Feld los, solange man woanders ist. Mehr macht das Skript nicht.
+    /// </summary>
+    const string RUHE = "if(top===self&&location.pathname.startsWith('/trade')){const los=()=>{const a=document.activeElement;if(!document.hasFocus()&&a&&a!==document.body)a.blur()};addEventListener('blur',los);addEventListener('mousemove',los,{capture:true,passive:true})}";
+
     async Task ZeigeAngebote(string ziel)
     {
         if (teiler.Panel2Collapsed) { teiler.Panel2Collapsed = false; Teile(); }
@@ -471,6 +477,7 @@ sealed class Fenster : Form
                 k.Settings.IsWebMessageEnabled = false;
                 k.Settings.AreHostObjectsAllowed = false;
                 k.SourceChanged += (o, e) => ZeigeOrt();
+                await k.AddScriptToExecuteOnDocumentCreatedAsync(RUHE);
                 var pause = new Pause();
                 k.ProcessFailed += (o, e) => { if (e.ProcessFailedKind == CoreWebView2ProcessFailedKind.RenderProcessExited && pause.Vorbei()) k.Reload(); };
                 handelBereit = true;

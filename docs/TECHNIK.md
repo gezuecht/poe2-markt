@@ -93,7 +93,8 @@ im Projekt 60 Tage nichts passiert; unter Actions lässt er sich wieder einschal
 ## Aufbau
 
 Das Programmfenster liegt als `fenster/Programm.cs` bei und wird mit `fenster/bauen.ps1` gebaut (Compiler von Windows,
-Anzeige über Microsoft WebView2). Es zeigt die Handelsseite nur an, liest dort nichts aus und klickt nichts an.
+Anzeige über Microsoft WebView2). Es zeigt die Handelsseite nur an, liest dort nichts aus und klickt nichts an. Ein kleines Skript (`RUHE` in
+`fenster/Programm.cs`) nimmt ihrem Suchfeld den Fokus, solange man woanders ist, sonst springt die Seite beim nächsten Klick nach oben.
 
 **`daten/` nie weitergeben:** In `daten/browser` liegt die Anmeldung bei der Handelsseite.
 
