@@ -1,0 +1,6 @@
+daten/
+node_modules/
+*.exe
+weitergabe/*.zip
+seite/
+speicher/

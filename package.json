@@ -1,0 +1,17 @@
+{
+  "name": "poe2-markt",
+  "version": "0.2.0",
+  "private": true,
+  "type": "module",
+  "description": "Lokale Markt-App für Path of Exile 2",
+  "homepage": "",
+  "license": "MIT",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "start": "node server.mjs",
+    "test": "node --test",
+    "preise": "node werkzeug/preise.mjs seite/preise speicher"
+  }
+}

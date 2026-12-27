@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>PoE2-Markt</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%231a1713'/%3E%3Cpath d='M16 4l9 12-9 12-9-12z' fill='%23c9a35a'/%3E%3Cpath d='M16 9l5 7-5 7-5-7z' fill='%231a1713'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="style.css">
+  <script type="module" src="app.js"></script>
+</head>
+<body>
+  <header>
+    <h1>PoE2-Markt</h1>
+    <nav id="reiter" aria-label="Bereiche">
+      <button data-ansicht="suche">Suche</button>
+      <button data-ansicht="klasse">Meine Klasse</button>
+      <button data-ansicht="planer">Planer</button>
+      <button data-ansicht="pruefer">Item prüfen</button>
+      <button data-ansicht="loot">Lootfilter</button>
+      <button data-ansicht="nachschlagen">Nachschlagen</button>
+      <span class="trenner" aria-hidden="true"></span>
+      <button data-ansicht="markt">Preise</button>
+      <button data-ansicht="merkliste">Merkliste <span id="treffer" class="zaehler" hidden></span></button>
+      <button data-ansicht="tausch">Tauschrechner</button>
+    </nav>
+    <div id="sprache" class="gruppe" role="group" aria-label="Sprache"><button data-sprache="de" title="Deutsch">DE</button><button data-sprache="en" title="English">EN</button></div>
+    <details id="einstellungen">
+      <summary><span id="liganame">Einstellungen</span></summary>
+      <div>
+    <label>Liga <select id="liga"></select></label>
+    <label>Preise in
+      <select id="einheit">
+        <option value="auto">Automatisch</option><option value="divine">Divine</option>
+        <option value="exalted">Exalted</option><option value="chaos">Chaos</option>
+      </select>
+    </label>
+    <div id="tastenwahl" hidden>
+      <label>App über dem Spiel zeigen <select id="taste"></select></label>
+      <p id="tastenhinweis" class="leise klein"></p>
+      <label>Mit dem Gamepad zeigen <select id="gamepad"></select></label>
+      <button id="mitspiel" type="button">Mit dem Spiel starten …</button>
+      <p id="mitspielhinweis" class="leise klein" hidden></p>
+    </div>
+      </div>
+    </details>
+  </header>
+  <div id="meldung" role="status" hidden></div>
+  <div id="neueversion" role="status" hidden></div>
+  <p id="erklaerung"></p>
+  <div id="rahmen">
+    <main id="inhalt" aria-live="off"><p class="leer">Preise werden geladen …</p></main>
+    <aside id="detail" aria-label="Item-Details" hidden></aside>
+  </div>
+  <div id="toast" role="status" hidden></div>
+  <footer>
+    <div id="padhilfe"></div>
+    <span id="stand"></span>
+    <span id="version"></span>
+    <span>Preise: poe.ninja · Börsenhistorie: Grinding Gear Games · Spieldaten: RePoE</span>
+    <span lang="en">This product isn't affiliated with or endorsed by Grinding Gear Games in any way.</span>
+  </footer>
+</body>
+</html>

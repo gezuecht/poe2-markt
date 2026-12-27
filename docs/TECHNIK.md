@@ -1,0 +1,95 @@
+# PoE2-Markt: Technisches
+
+Lokale Markt-App für Path of Exile 2. Start per Doppelklick auf `PoE2-Markt.exe`: eigenes Fenster, links die
+App, rechts bei „Angebote“ die offizielle Handelsseite. Fenster schließen beendet alles. Oben rechts schaltet DE | EN
+die ganze App samt Handelsseite zwischen Deutsch und Englisch um.
+
+**Über dem Spiel:** Solange die App offen ist, holt F4 sie vor das Spiel, nochmal F4 geht zurück ins Spiel. Dafür muss das
+Spiel im Fenster-Vollbild laufen. Die Taste lässt sich in den Einstellungen (⚙) ändern oder abschalten. An das Spiel wird
+dabei nichts geschickt.
+
+**Gamepad (Xbox-Belegung):** Beide Sticks drücken (L3 + R3) holt die App vor das Spiel und wieder weg. Darin: linker Stick
+bewegt den Zeiger, Steuerkreuz springt von Knopf zu Knopf, A klickt, B geht zurück, LB/RB wechseln den Bereich, der rechte
+Stick scrollt. Bei Textfeldern erscheint eine Tastatur. Auf der Handelsseite gehen Zeiger, A, B und Scrollen.
+
+**Zusammen mit dem Spiel starten:** ⚙ → „Mit dem Spiel starten …“ kopiert eine Zeile für die Startoptionen in Steam
+(`"…\PoE2-Markt.exe" %command%`). Die App startet dann klein mit und geht mit dem Spiel wieder zu, wenn sie klein ist.
+
+Ersatzweise startet `start.bat` die App im Browser unter http://localhost:8820 (das schwarze Fenster dabei offen lassen).
+
+- **Suche:** eigenes Level, Höchstpreis (beliebige oder eine bestimmte Währung), Name, Art, Seltenheit, Eigenschaften (deutsch oder englisch). Passende Uniques
+  listet die App selbst mit üblichem Preis auf und siebt sie auch nach DPS, Rüstung usw. (Spannen der angebotenen Exemplare laut poe.ninja). Einzelne Angebote öffnen sich auf der Handelsseite rechts
+  neben der App: Sofortkauf (Standard), persönliches Treffen oder beides. Uniques ohne bekannten deutschen Namen werden dort über Grundgegenstand und Seltenheit gesucht.
+  Suchen lassen sich speichern.
+- **Meine Klasse:** Build nachbauen: Skills aus der Galerie in die Fassungen klicken, dazu Unterstützungsgemmen nach
+  Gemmenstufe. Ausrüstung passend zu allen Skills im Build, auch einzeln nach Helm, Handschuhen usw. (Vergleich nach Schlagwörtern, keine Schadensrechnung),
+  beste Grundgegenstände, Levelplan und Aufstiegsklassen.
+- **Planer:** Charaktere mit Ausrüstung je Platz, Fertigkeiten und Notiz; zeigt, was die fehlenden Uniques zusammen
+  kosten, und schlägt für ein Budget Uniques für leere Plätze vor.
+- **Item prüfen:** im Spiel Strg+C auf ein Item, in der App Strg+V. Zeigt bei Uniques den üblichen Preis, bei anderen,
+  wie gut die Werte im möglichen Bereich liegen, und sucht ähnliche Angebote.
+- **Lootfilter:** Vergleich „Ohne Filter“ und „Mit Filter“ an fallender Beute, dann Klasse und Menge wählen. Waffen, Töne und
+  eigene Regeln stehen hinter „Mehr einstellen“. „Ins Spiel übernehmen“ schreibt `PoE2-Markt.filter` nach `Dokumente\My Games\Path of Exile 2`, bewertet
+  nach den aktuellen Preisen der Liga; Uniques vom Einkaufszettel und die Merkliste fallen violett auf. Danach im Spiel
+  einmal `/itemfilter PoE2-Markt` in den Chat oder den Filter in den Optionen wählen und nach Änderungen neu laden.
+- **Nachschlagen:** Fertigkeiten, Gemmen, Uniques, Runen, Währung, Begriffe, Grundgegenstände und welche Eigenschaften
+  auf einem Gegenstand möglich sind.
+- **Preise:** übliche Preise für Währung, Material und Uniques.
+- **Merkliste:** Wunschpreise; erreichte werden grün markiert, solange die App offen ist.
+- **Tauschrechner:** direkter Tausch gegen Umweg über Divine, Chaos oder Exalted.
+
+## Datenquellen
+
+| Quelle | Wofür | Auffrischung |
+|---|---|---|
+| poe.ninja (`/docs/api`), siehe „Privat oder öffentlich“ | Preise, Uniques mit Level und Eigenschaften | alle 20 Minuten geprüft, dort etwa stündlich neu |
+| GGG Currency Exchange (`/developer/docs/reference`) | Kurse für den Tauschrechner | jede abgeschlossene Stunde einmal |
+| RePoE | deutsche Namen und Texte, Eigenschaften, Klassen, Fertigkeiten, Runen, Begriffe, Grundgegenstände und Bilder | wöchentlich |
+
+Die interne Handels-API von GGG wird bewusst nicht benutzt, sie ist für andere Apps nicht freigegeben.
+Einzelangebote öffnet die App per Link auf der offiziellen Handelsseite. Auch die Build-Daten von poe.ninja sind für
+andere Apps gesperrt, deshalb nur ein Link dorthin. Der Aufbau kopierter Items (deutsch und englisch) ist nach der
+Vorlage von Exiled Exchange 2 (MIT-Lizenz) umgesetzt.
+
+## Neue Version herausgeben
+
+1. `version` in `package.json` erhöhen, Tests laufen lassen (`npm test`).
+2. `weitergabe/packen.ps1` ausführen; am Ende stehen die SHA-256-Prüfsummen.
+3. Änderungen hochladen und ein Release mit der Markierung `v<version>` anlegen, `PoE2-Markt-Installer.exe` anhängen:
+   `gh release create v0.3.0 weitergabe/PoE2-Markt-Installer.exe --title "Version 0.3.0" --notes "…"`
+
+Der Dateiname muss gleich bleiben, daran hängt der Download-Link der Projektseite.
+
+## Privat oder öffentlich
+
+`homepage` in `package.json` entscheidet, woher die Preise kommen (`lib/projekt.mjs`):
+
+- **leer (privat, so ist es jetzt):** Die App fragt poe.ninja direkt, 24 Anfragen je Liga. Nach neuen Versionen sucht sie nicht.
+- **`https://github.com/<konto>/<projekt>` (öffentlich):** poe.ninja möchte, dass verbreitete Programme die Preise nicht von jedem PC
+  einzeln abrufen. Die Apps laden dann eine Datei je Liga von `https://<konto>.github.io/<projekt>/preise`. Ist der Stand älter als
+  6 Stunden, sagt die App das dazu. Außerdem fragt sie bei `/releases/latest`, ob es eine höhere Versionsnummer gibt.
+
+Zum öffentlichen Projekt gehört deshalb: `homepage` eintragen, `werkzeug/preise.yml` nach `.github/workflows/` legen (holt die Preise
+stündlich mit `werkzeug/preise.mjs`), einmalig Settings → Pages → Source „GitHub Actions“, in der `README.md` Preisquelle und
+Versionshinweis anpassen, Installer neu bauen. GitHub schaltet Zeitpläne ab, wenn im Projekt 60 Tage nichts passiert. Im privaten
+Projekt bleibt die Datei liegen, wo sie ist: Dort läuft nichts von selbst.
+
+## Aufbau
+
+Das Programmfenster liegt als `fenster/Programm.cs` bei und wird mit `fenster/bauen.ps1` gebaut (Compiler von Windows,
+Anzeige über Microsoft WebView2). Es zeigt die Handelsseite nur an, liest dort nichts aus und klickt nichts an.
+
+**`daten/` nie weitergeben:** In `daten/browser` liegt die Anmeldung bei der Handelsseite.
+
+Neue Texte der Oberfläche stehen im Code auf Deutsch in `T('…')`, die englische Fassung in `public/sprache.js`; ein Test
+meldet fehlende Übersetzungen.
+
+Die Filterregeln stehen in `public/lootregeln.js` (Aufbau nach https://www.pathofexile.com/item-filter/about). Unbekannte
+Namen lehnt das Spiel mitsamt dem ganzen Filter ab, deshalb kommen nur Namen hinein, die in den Spieldaten stehen. Zum
+Testen den Spielordner mit `POE2_MARKT_SPIELORDNER` umleiten. Einen fremden Filter gleichen Namens überschreibt die App nicht.
+
+`daten/` enthält außerdem Zwischenspeicher, `merkliste.json`, `suchen.json`, `charaktere.json` und `lootfilter.json`. Tests: `npm test`.
+
+**Weitergeben:** `weitergabe/packen.ps1` baut `PoE2-Markt-Installer.exe` (Quelle `fenster/Setup.cs`) und dieselbe App als
+`PoE2-Markt.zip`. Der Installer richtet nach `%LOCALAPPDATA%\Programs\PoE2-Markt` ein, ohne Administratorrechte, und
+aktualisiert eine vorhandene Fassung. Der Ordner `daten` (Merkliste, Charaktere, Anmeldung) kommt nie ins Paket.

@@ -1,0 +1,61 @@
+PoE2-Markt
+==========
+English version below.
+
+Mit dem Installer (empfohlen)
+1. "PoE2-Markt-Installer.exe" doppelklicken und auf "Installieren" klicken.
+2. Falls Windows warnt ("Der Computer wurde durch Windows geschützt"): Die Warnung kommt, weil das Programm nicht
+   signiert ist. Nur wenn du die Datei von der Projektseite auf GitHub hast oder dem vertraust, der sie dir geschickt
+   hat: "Weitere Informationen", dann "Trotzdem ausführen".
+   Sagt Windows stattdessen, die "Intelligente App-Steuerung" habe die App blockiert, gibt es diesen Knopf nicht. Dann
+   läuft die App auf diesem PC nicht, bis sie signiert ist.
+3. Danach liegt "PoE2-Markt" auf dem Desktop. Beim ersten Start lädt die App Spieldaten, das kann kurz dauern.
+Neue Version: einfach den neuen Installer starten, deine Daten bleiben erhalten.
+Entfernen: Windows-Einstellungen, Apps, PoE2-Markt.
+
+Ohne Installer (ZIP)
+1. Rechtsklick auf die ZIP-Datei, "Alle extrahieren". Nicht direkt aus der ZIP starten.
+2. Im entpackten Ordner "PoE2-Markt.exe" doppelklicken.
+Neue Version: neuen Ordner entpacken und deinen alten Ordner "daten" hineinkopieren.
+
+Gut zu wissen
+- Gebraucht werden Windows 10 oder 11 (64 Bit) und Internet.
+- Bei "Angebote" geht rechts die offizielle Handelsseite auf. Dort meldest du dich einmal mit deinem eigenen
+  Path-of-Exile-Konto an.
+- F4 holt die offene App vor das Spiel und wieder weg, am Xbox-Gamepad beide Sticks drücken. Das Spiel muss dafür im
+  Fenster-Vollbild laufen. Ändern kannst du das oben rechts bei den Einstellungen.
+- Startet das Fenster nicht, nimm im Programmordner "start.bat": dann läuft die App im Browser.
+- Deine Daten liegen nur auf deinem PC im Ordner "daten", auch deine Anmeldung bei der Handelsseite.
+  Diesen Ordner deshalb nie an andere weitergeben.
+
+
+English
+=======
+
+With the installer (recommended)
+1. Double-click "PoE2-Markt-Installer.exe" and click "Install".
+2. If Windows shows a warning ("Windows protected your PC"): it appears because the program is not signed. Only if you
+   got the file from the project page on GitHub, or trust the person who sent it: "More info", then "Run anyway".
+   If Windows says that "Smart App Control" blocked the app, there is no such button. The app will then not run on this
+   PC until it is signed.
+3. "PoE2-Markt" is now on your desktop. The first start loads game data and can take a moment.
+New version: just run the new installer, your data is kept.
+Remove: Windows Settings, Apps, PoE2-Markt.
+
+Without the installer (ZIP)
+1. Right-click the ZIP file, "Extract All". Do not start it from inside the ZIP.
+2. Double-click "PoE2-Markt.exe" in the extracted folder.
+New version: extract the new folder and copy your old "daten" folder into it.
+
+Good to know
+- You need Windows 10 or 11 (64-bit) and an internet connection.
+- The app starts in German. Click "EN" at the top right for English.
+- "Offers" opens the official trade site on the right. You sign in there once with your own Path of Exile account.
+- F4 brings the open app in front of the game and hides it again; on an Xbox gamepad press both sticks. The game has to
+  run in borderless windowed mode. You can change this in the settings at the top right.
+- If the window does not start, use "start.bat" in the program folder: the app then runs in your browser.
+- Your data stays on your PC in the "daten" folder, including your trade site sign-in. Never share that folder.
+
+
+This product isn't affiliated with or endorsed by Grinding Gear Games in any way.
+Lizenzen / licenses: Ordner "lizenzen" (PoE2-Markt, Node.js {NODE}, Exiled Exchange 2) und/and "fenster" (Microsoft WebView2)

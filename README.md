@@ -1,0 +1,79 @@
+# PoE2-Markt
+
+Eine Windows-App für Path of Exile 2: Ausrüstung finden, Build planen, wertvolle Beute erkennen.
+Deutsch und Englisch, mit Maus oder Gamepad. **[English below](#english)**
+
+### [⬇ Neueste Version herunterladen](../../releases/latest/download/PoE2-Markt-Installer.exe)
+
+Windows 10 oder 11 (64 Bit), ohne Administratorrechte.
+
+**Neue Version holen:** oben auf den Link klicken, die App schließen und den Installer starten. Merkliste, Charaktere und
+Anmeldung bleiben erhalten. Welche Version du hast, steht unten in der App. Was neu ist, steht bei den [Versionen](../../releases).
+
+![Suche](docs/bilder/de-suche.png)
+
+- **Suche:** Sag, was du brauchst (Level, Budget, Art, Seltenheit, Eigenschaften). Passende Uniques erscheinen sofort mit üblichem Preis, alles andere öffnet sich auf der offiziellen Handelsseite.
+- **Meine Klasse:** Fertigkeiten und Unterstützungsgemmen wählen, dazu passende Uniques, die besten Grundgegenstände und ein Levelplan.
+- **Lootfilter:** Klasse und Menge wählen. Wertvolles sticht heraus, Schrott verschwindet.
+- **Planer, Item-Prüfer, Merkliste, Tauschrechner** und ein Bereich zum Nachschlagen von Fertigkeiten, Runen und Begriffen.
+- **Vor dem Spiel:** F4 oder beide Gamepad-Sticks holen die App nach vorn und wieder weg.
+
+![Meine Klasse](docs/bilder/de-klasse.png)
+![Lootfilter](docs/bilder/de-loot.png)
+
+### Installieren
+
+Windows warnt vielleicht, dass es das Programm nicht kennt, weil es nicht signiert ist. Hast du es von dieser Seite, klick auf
+„Weitere Informationen“ und dann auf „Trotzdem ausführen“. Die „Intelligente App-Steuerung“ blockiert unsignierte Programme
+ganz, dann läuft die App auf diesem PC nicht.
+
+### Was die App tut und was nicht
+
+- Sie läuft getrennt vom Spiel, schickt nichts an das Spiel und ändert keine Spieldateien. Der Lootfilter wird nur auf deinen Klick in deinen Dokumente-Ordner von Path of Exile 2 geschrieben.
+- Die Handelsseite wird nur angezeigt. Die App liest dort nichts aus und klickt nichts an. Du meldest dich dort selbst an; die Anmeldung speichert der Browser-Baustein auf deinem PC im Ordner `daten`. Gib diesen Ordner nie weiter.
+- Kein Konto, keine Nachverfolgung, keine Werbung. Merkliste, Suchen und Charaktere bleiben auf deinem PC.
+- Sie lädt Preise und Bilder von poe.ninja, Börsenhistorie und Bilder von Grinding Gear Games und Spieldaten von RePoE.
+
+---
+
+## English
+
+A Windows app for Path of Exile 2 that helps you find gear, plan a build and spot valuable drops.
+English and German, with mouse or gamepad.
+
+### [⬇ Download the latest version](../../releases/latest/download/PoE2-Markt-Installer.exe)
+
+Windows 10 or 11 (64-bit), no administrator rights needed. The app starts in German, click "EN" at the top right for English.
+
+**Updating:** click the link above, close the app and run the installer. Your watchlist, characters and sign-in are kept.
+
+![Search](docs/bilder/en-suche.png)
+
+- **Search:** say what you need (level, budget, type, rarity, properties). Matching uniques appear right away with their usual price, everything else opens on the official trade site.
+- **My class:** pick skills and support gems for your class and get matching uniques, the best base items and a level plan.
+- **Loot filter:** choose your class and how much you want to see. Valuable drops stand out, junk disappears.
+- **Planner, item check, watchlist, exchange calculator** and a place to look up skills, runes and terms.
+- **In front of the game:** F4 or both gamepad sticks bring the app up and hide it again.
+
+![My class](docs/bilder/en-klasse.png)
+![Loot filter](docs/bilder/en-loot.png)
+
+### Installing
+
+Windows may warn that it does not know the program, because it is not signed. If you downloaded it from this page, click "More
+info", then "Run anyway". "Smart App Control" blocks unsigned programs completely; the app will then not run on that PC.
+
+### What the app does and does not do
+
+- It runs separately from the game. It sends nothing to the game and changes no game files. The loot filter is only written to your Path of Exile 2 documents folder when you click the button.
+- The trade site is only displayed. The app reads nothing there and clicks nothing. You sign in to the site yourself; that sign-in is stored by the browser component on your PC, in the `daten` folder. Never share that folder.
+- No account, no tracking, no ads. Watchlist, searches and characters stay on your PC.
+- It downloads prices and images from poe.ninja, exchange history and images from Grinding Gear Games and game data from RePoE.
+
+---
+
+This product isn't affiliated with or endorsed by Grinding Gear Games in any way.
+
+Preise / Prices: [poe.ninja](https://poe.ninja) · Spieldaten / Game data: [RePoE](https://github.com/repoe-fork/repoe) · Börsenhistorie / Exchange history: Grinding Gear Games.
+Path of Exile, its names and images belong to Grinding Gear Games. The code is under the [MIT license](LICENSE), third-party licenses are in [`lizenzen`](lizenzen) and [`fenster`](fenster).
+Technisches / Technical notes (German): [docs/TECHNIK.md](docs/TECHNIK.md)
