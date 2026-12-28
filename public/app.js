@@ -1,5 +1,5 @@
 import { EINHEITEN, erreicht, handelslink, namen, passt, prozent, suchtext, uhrzeit, umgerechnet, zahl, zusatzText } from './format.js';
-import { $, api, h, liesZahl, melde, speicher, oeffneAngebote } from './dom.js';
+import { $, api, beiBenutzung, h, liesZahl, melde, nachKlick, speicher, oeffneAngebote } from './dom.js';
 import { bild as bildAus, geld, modText, waehrungsbild, waehrungsname, waehrungswahl } from './karten.js';
 import { HANDELSSEITEN, setzeHandelsnamen } from './handel.js';
 import { KOMBI, richteGamepadEin, zeigeKombi } from './gamepad.js';
@@ -8,7 +8,7 @@ import { zeichneLootfilter } from './lootfilter.js';
 import { zeichneNachschlagen } from './nachschlagen.js';
 import { aktiverCharakter, charakterFuer, frischeAuf, ladeCharaktere, lege, oeffneImport, planeFertigkeit, planeUnique, pobFehlt, schalteFertigkeit, schalteHelfer, zeichnePlaner } from './planer.js';
 import { istBuild } from './pob.js';
-import { istItemtext, pruefeText, zeichnePruefer } from './pruefer.js';
+import { istItemtext, pruefeText, zeichnePruefer, zeichneErgebnis } from './pruefer.js';
 import { ladeSuchen, zeichneSuchmaske } from './suchmaske.js';
 import { GEBIET, SPRACHE, T, komma } from './sprache.js';
 
@@ -308,11 +308,10 @@ async function ladeKatalog() {
   z.uniques = k.items.filter((i) => i.kategorie.startsWith('Unique') && i.basis);
   for (const o of $('einheit').options) if (o.value !== 'auto') o.textContent = waehrungsname(o.value, lage);
   z.nachKey = new Map(k.items.map((i) => [i.key, i]));
-  frischeDetail();
   const alt = k.fehler.filter((f) => f.alterStand).map((f) => T(f.kategorie));
   const weg = k.fehler.filter((f) => !f.alterStand).map((f) => T(f.kategorie));
   melde([alt.length > 3 && !weg.length ? T`Gerade sind keine neueren Preise abrufbar. Stand: ${zeitpunkt(k.stand)} Uhr.` : alt.length ? T`Älterer Stand, weil der Abruf gerade scheitert: ${alt.join(', ')}.` : '', weg.length ? T`Keine Preise in dieser Liga abrufbar: ${weg.join(', ')}.` : ''].filter(Boolean).join(' '));
-  zeichneTreffer();
+  nachKlick(() => { frischeDetail(); zeichneTreffer(); });
   zeigeStand();
   return true;
 }
@@ -416,13 +415,17 @@ for (const b of document.querySelectorAll('#sprache button')) {
 }
 $('liga').addEventListener('change', (e) => neueLiga(e.target.value));
 
-// Alle 10 Minuten auffrischen, ohne Eingaben zu stören.
-setInterval(async () => {
-  if (!z.katalog) { if (z.liga) neueLiga(z.liga); else location.reload(); return; }
+// Neue Preise holt die App nur, wenn sie benutzt wird: beim ersten Klick, Tastendruck oder Hervorholen nach 10 Minuten.
+beiBenutzung(async () => {
+  if (!z.katalog) return; // beim Start gab es keine Verbindung, dafür ist „Nochmal versuchen“ da
+  $('stand').textContent = T('Preise werden geladen …');
   try {
     if (!(await ladeKatalog())) return;
-    if (z.ansicht === 'markt') zeichneListe(); else if (z.ansicht === 'merkliste') zeichneMerkliste();
-  } catch (e) { melde(T`Aktualisierung fehlgeschlagen: ${e.message}`); }
+    nachKlick(() => {
+      if (z.ansicht === 'markt') zeichneListe(); else if (z.ansicht === 'pruefer') zeichneErgebnis();
+      else if (z.ansicht !== 'suche' && !document.activeElement?.matches('input, textarea, select')) zeichne(); // nicht mitten im Tippen
+    });
+  } catch (e) { melde(T`Aktualisierung fehlgeschlagen: ${e.message}`); zeigeStand(); }
 }, 10 * 60_000);
 setInterval(zeigeStand, 15_000);
 

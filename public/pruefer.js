@@ -159,7 +159,7 @@ export function zeichnePruefer(neueLage) {
   $('inhalt').scrollTop = scroll;
 }
 
-function zeichneErgebnis() {
+export function zeichneErgebnis() {
   const ware = p.text && liesWare(p.text, lage.items.filter((i) => i.art === 'boerse'));
   $('pruefergebnis')?.replaceChildren(...(ware ? warenpreis(ware) : p.fehler ? [h('p', { class: 'warnung' }, p.fehler)] : p.item ? ergebnis(p.item)
     : [h('div', { class: 'leerbild' }, h('h2', {}, T('Was ist mein Fund wert?')), h('p', {}, T('Bei Uniques, Währung, Runen und Gemmen siehst du den üblichen Preis, bei anderer Ausrüstung, wie gut die Werte sind. Ähnliche Angebote findest du mit einem Klick.')))]));

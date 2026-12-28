@@ -41,6 +41,18 @@ addEventListener('pointermove', (e) => { if (gedrueckt && !e.buttons) losgelasse
 /** Führt "zeichne" sofort aus oder, wenn gerade geklickt wird, gleich nach dem Klick. */
 export function nachKlick(zeichne) { if (gedrueckt) wartet.add(zeichne); else zeichne(); }
 
+/** Ruft "tu" auf, wenn die App benutzt wird und der letzte Aufruf mindestens "abstandMs" her ist. Liegt sie nur offen, passiert nichts. */
+export function beiBenutzung(tu, abstandMs) {
+  let zuletzt = Date.now();
+  let laeuft = false;
+  const benutzt = async () => {
+    if (laeuft || Date.now() - zuletzt < abstandMs) return;
+    laeuft = true;
+    try { await tu(); } finally { laeuft = false; zuletzt = Date.now(); }
+  };
+  for (const n of ['focus', 'pointerdown', 'keydown', 'wheel']) addEventListener(n, benutzt, { capture: true, passive: true });
+}
+
 export function melde(text) { $('meldung').textContent = text ?? ''; $('meldung').hidden = !text; }
 
 let angebote = null;

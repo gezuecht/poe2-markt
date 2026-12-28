@@ -34,7 +34,7 @@ ganz, dann läuft die App auf diesem PC nicht.
 - Sie läuft getrennt vom Spiel und ändert keine Spieldateien. Ans Spiel geht nur eine einzige Taste: Drückst du am Gamepad beide Sticks, drückt die App einmal Strg+C, damit das Spiel das ausgewählte Item kopiert. Der Lootfilter wird nur auf deinen Klick in deinen Dokumente-Ordner von Path of Exile 2 geschrieben.
 - Die Handelsseite wird nur angezeigt. Die App liest dort nichts aus und klickt nichts an. Du meldest dich dort selbst an; die Anmeldung speichert der Browser-Baustein auf deinem PC im Ordner `daten`. Gib diesen Ordner nie weiter.
 - Kein Konto, keine Nachverfolgung, keine Werbung. Merkliste, Suchen und Charaktere bleiben auf deinem PC.
-- Sie lädt die Preise von dieser Projektseite (stündlich von poe.ninja geholt, bei einer Störung direkt von dort), Bilder von poe.ninja, Börsenhistorie und Bilder von Grinding Gear Games und Spieldaten von RePoE. Fügst du einen Link von pobb.in ein, holt sie den Build von dort. Außerdem fragt sie GitHub, ob es eine neue Version der App oder des Filters von NeverSink gibt.
+- Sie lädt die Preise von dieser Projektseite (regelmäßig von poe.ninja geholt; sind sie älter als eine Stunde, direkt von dort), aber nur, während du sie benutzt, Bilder von poe.ninja, Börsenhistorie und Bilder von Grinding Gear Games und Spieldaten von RePoE. Fügst du einen Link von pobb.in ein, holt sie den Build von dort. Außerdem fragt sie GitHub, ob es eine neue Version der App oder des Filters von NeverSink gibt.
 
 ---
 
@@ -72,7 +72,7 @@ info", then "Run anyway". "Smart App Control" blocks unsigned programs completel
 - It runs separately from the game and changes no game files. It sends the game a single key press only: when you press both sticks on the gamepad, the app presses Ctrl+C once so the game copies the selected item. The loot filter is only written to your Path of Exile 2 documents folder when you click the button.
 - The trade site is only displayed. The app reads nothing there and clicks nothing. You sign in to the site yourself; that sign-in is stored by the browser component on your PC, in the `daten` folder. Never share that folder.
 - No account, no tracking, no ads. Watchlist, searches and characters stay on your PC.
-- It downloads prices from this project page (fetched hourly from poe.ninja, or directly from there if that fails), images from poe.ninja, exchange history and images from Grinding Gear Games and game data from RePoE. If you paste a pobb.in link, it fetches the build from there. It also asks GitHub whether there is a new version of the app or of the filter by NeverSink.
+- It downloads prices from this project page (fetched regularly from poe.ninja; directly from there if older than an hour), but only while you are using it, images from poe.ninja, exchange history and images from Grinding Gear Games and game data from RePoE. If you paste a pobb.in link, it fetches the build from there. It also asks GitHub whether there is a new version of the app or of the filter by NeverSink.
 
 ---
 

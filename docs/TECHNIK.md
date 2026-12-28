@@ -52,7 +52,7 @@ lädt sie einmal neu, danach steht im Fenster, dass man die App neu öffnen soll
 
 | Quelle | Wofür | Auffrischung |
 |---|---|---|
-| poe.ninja (`/docs/api`), siehe „Preise und Versionshinweis“ | Preise, Uniques mit Level und Eigenschaften | alle 20 Minuten geprüft, dort etwa stündlich neu |
+| poe.ninja (`/docs/api`), siehe „Preise und Versionshinweis“ | Preise, Uniques mit Level und Eigenschaften | bei Benutzung höchstens alle 20 Minuten geprüft, dort etwa stündlich neu |
 | GGG Currency Exchange (`/developer/docs/reference`) | Kurse für den Tauschrechner | jede abgeschlossene Stunde einmal |
 | RePoE | deutsche Namen und Texte, Eigenschaften, Klassen, Fertigkeiten, Runen, Begriffe, Grundgegenstände und Bilder | wöchentlich |
 
@@ -84,7 +84,8 @@ Der Dateiname muss gleich bleiben, daran hängt der Download-Link der Projektsei
 
 - **Preise:** poe.ninja möchte, dass verbreitete Programme sie nicht von jedem PC einzeln abrufen. Deshalb holt `werkzeug/preise.mjs` sie
   stündlich auf GitHub (`.github/workflows/preise.yml`), und die Apps laden eine Datei je Liga von `https://<konto>.github.io/<projekt>/preise`.
-  Fehlt der Sammelstand oder ist er älter als 6 Stunden, fragt die App poe.ninja selbst, 24 Anfragen je Liga.
+  Was dort fehlt oder älter als eine Stunde ist, fragt die App bei poe.ninja selbst nach, höchstens 24 Anfragen je Liga.
+  Neue Preise holt sie nur bei Benutzung (`beiBenutzung` in `public/dom.js`), nicht wenn sie bloß offen ist.
 - **Neue Version:** Die App fragt höchstens alle 6 Stunden `/releases/latest`, ob es eine höhere Versionsnummer gibt.
 
 Ist `homepage` leer, holt die App die Preise immer direkt und sucht nicht nach neuen Versionen. GitHub schaltet den stündlichen Ablauf ab, wenn

@@ -169,7 +169,8 @@ test('Projektseite: Adressen und Versionen', async () => {
 test('Katalog: Preise aus dem Sammelstand der Projektseite', async (t) => {
   const core = { primary: 'divine', rates: { exalted: 100, chaos: 50 }, items: [] };
   const kategorien = { Currency: { geholt: Date.now() - 60_000, daten: { core, items: [{ id: 'x', name: 'Exalted Orb' }], lines: [{ id: 'x', primaryValue: 0.01 }] } },
-    Runes: { geholt: Date.now() - 7 * 3_600_000, daten: { core, items: [{ id: 'r', name: 'Alte Rune' }], lines: [{ id: 'r', primaryValue: 2 }] } }, Ritual: { geholt: null, daten: null } };
+    Runes: { geholt: Date.now() - 50 * 60_000, daten: { core, items: [{ id: 'r', name: 'Alte Rune' }], lines: [{ id: 'r', primaryValue: 2 }] } } };
+  for (const { id } of KATEGORIEN) kategorien[id] ??= { geholt: Date.now(), daten: { core, items: [], lines: [] } };
   const abrufe = [];
   const server = http.createServer((req, res) => { abrufe.push(req.url); res.setHeader('Content-Type', 'application/json'); res.end(JSON.stringify(req.url === '/ligen.json' ? { geholt: Date.now(), daten: [{ id: 'HC Test', name: 'HC Test' }] } : { kategorien })); });
   await new Promise((r) => server.listen(0, '127.0.0.1', r)); t.after(() => server.close());
@@ -181,14 +182,13 @@ test('Katalog: Preise aus dem Sammelstand der Projektseite', async (t) => {
   assert.deepEqual(r.items.map((i) => [i.name, i.preis]), [['Exalted Orb', 0.01], ['Alte Rune', 2]]);
   assert.equal(r.kurse.exalted, 100);
   assert.equal(r.stand, kategorien.Runes.geholt); // der älteste Teil zählt
-  assert.deepEqual(r.fehler.filter((f) => f.alterStand).map((f) => f.kategorie), ['Runen']);
-  assert.equal(r.fehler.length, KATEGORIEN.length - 1);
+  assert.deepEqual(r.fehler, []);
 });
 
 test('Katalog: Fällt der Sammelstand aus, kommen die Preise direkt, ohne Netz bleibt der alte', async (t) => {
   const core = { primary: 'divine', rates: { exalted: 100, chaos: 50 }, items: [] };
   const antwort = (name) => ({ core, items: [{ id: 'x', name }], lines: [{ id: 'x', primaryValue: 1 }] });
-  const alt = Date.now() - 7 * 3_600_000;
+  const alt = Date.now() - 61 * 60_000;
   let lage; const abrufe = [];
   t.mock.method(globalThis, 'fetch', async (url) => {
     const direkt = String(url).startsWith('https://poe.ninja/'); abrufe.push(direkt ? 'direkt' : 'seite');
@@ -196,7 +196,8 @@ test('Katalog: Fällt der Sammelstand aus, kommen die Preise direkt, ohne Netz b
     if (lage === 'ohneNetz' && direkt) throw new TypeError('fetch failed');
     if (String(url).endsWith('ligen.json')) return Response.json({ geholt: alt, daten: [{ id: 'Alt', name: 'Alt' }] });
     if (String(url).endsWith('/leagues')) return Response.json([{ id: 'Neu', name: 'Neu' }]);
-    return Response.json(direkt ? antwort('Direkt') : { kategorien: { Currency: { geholt: alt, daten: antwort('Gesammelt') } } });
+    const nochFrisch = lage === 'teils' ? { Runes: { geholt: Date.now(), daten: antwort('Frische Rune') } } : {};
+    return Response.json(direkt ? antwort('Direkt') : { kategorien: { Currency: { geholt: alt, daten: antwort('Gesammelt') }, ...nochFrisch } });
   });
   const lauf = async (l) => {
     lage = l; abrufe.length = 0;
@@ -206,6 +207,7 @@ test('Katalog: Fällt der Sammelstand aus, kommen die Preise direkt, ohne Netz b
   };
   const alle = KATEGORIEN.length + 1; // alle Kategorien und die Ligen
   assert.deepEqual(await lauf('veraltet'), { liga: 'Neu', name: 'Direkt', direkt: alle, alt: false });
+  assert.deepEqual(await lauf('teils'), { liga: 'Neu', name: 'Direkt', direkt: alle - 1, alt: false }, 'nur was fehlt, kommt direkt');
   assert.deepEqual(await lauf('aus'), { liga: 'Neu', name: 'Direkt', direkt: alle, alt: false });
   assert.deepEqual(await lauf('ohneNetz'), { liga: 'Alt', name: 'Gesammelt', direkt: alle, alt: true });
 });
@@ -787,6 +789,21 @@ test('Oberfläche: Neuzeichnen wartet einen laufenden Klick ab', async (t) => {
   assert.deepEqual(ablauf, ['gezeichnet', 'geklickt', 'gezeichnet']);
   melde('pointerdown', { target: { closest: () => ({}) } }); nachKlick(zeichne);
   assert.equal(ablauf.length, 4, 'Auswahllisten halten nichts auf');
+});
+
+test('Oberfläche: Preise nur bei Benutzung', async (t) => {
+  const hoerer = {};
+  globalThis.addEventListener = (n, f) => { hoerer[n] = f; };
+  t.mock.timers.enable({ apis: ['Date'], now: 1_000_000 });
+  t.after(() => { delete globalThis.addEventListener; });
+  const { beiBenutzung } = await import('../public/dom.js');
+  let geholt = 0; let fertig;
+  beiBenutzung(() => { geholt++; return new Promise((r) => { fertig = r; }); }, 600_000);
+  hoerer.pointerdown(); assert.equal(geholt, 0, 'gerade erst geladen');
+  t.mock.timers.setTime(1_000_000 + 5 * 86_400_000); assert.equal(geholt, 0, 'fünf Tage offen, nichts geholt');
+  const lauf = hoerer.focus(); hoerer.pointerdown(); hoerer.keydown(); assert.equal(geholt, 1, 'nur einmal, solange es läuft');
+  fertig(); await lauf;
+  hoerer.pointerdown(); assert.equal(geholt, 1, 'gleich danach nicht nochmal');
 });
 
 const packe = (xml) => deflateSync(Buffer.from(xml)).toString('base64').replaceAll('+', '-').replaceAll('/', '_');
