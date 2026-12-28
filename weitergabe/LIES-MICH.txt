@@ -4,6 +4,7 @@ English version below.
 
 Mit dem Installer (empfohlen)
 1. "PoE2-Markt-Installer.exe" doppelklicken und auf "Installieren" klicken.
+   Soll die App in einen anderen Ordner, vorher auf "Ändern" klicken.
 2. Falls Windows warnt ("Der Computer wurde durch Windows geschützt"): Die Warnung kommt, weil das Programm nicht
    signiert ist. Nur wenn du die Datei von der Projektseite auf GitHub hast oder dem vertraust, der sie dir geschickt
    hat: "Weitere Informationen", dann "Trotzdem ausführen".
@@ -36,6 +37,7 @@ English
 
 With the installer (recommended)
 1. Double-click "PoE2-Markt-Installer.exe" and click "Install".
+   To use a different folder, click "Change" first.
 2. If Windows shows a warning ("Windows protected your PC"): it appears because the program is not signed. Only if you
    got the file from the project page on GitHub, or trust the person who sent it: "More info", then "Run anyway".
    If Windows says that "Smart App Control" blocked the app, there is no such button. The app will then not run on this

@@ -116,5 +116,5 @@ Testen den Spielordner mit `POE2_MARKT_SPIELORDNER` umleiten. Einen fremden Filt
 `daten/` enthält außerdem Zwischenspeicher, `merkliste.json`, `suchen.json`, `charaktere.json` und `lootfilter.json`. Tests: `npm test`.
 
 **Weitergeben:** `weitergabe/packen.ps1` baut `PoE2-Markt-Installer.exe` (Quelle `fenster/Setup.cs`) und dieselbe App als
-`PoE2-Markt.zip`. Der Installer richtet nach `%LOCALAPPDATA%\Programs\PoE2-Markt` ein, ohne Administratorrechte, und
-aktualisiert eine vorhandene Fassung. Der Ordner `daten` (Merkliste, Charaktere, Anmeldung) kommt nie ins Paket.
+`PoE2-Markt.zip`. Der Installer schlägt `%LOCALAPPDATA%\Programs\PoE2-Markt` vor, über „Ändern“ geht jeder andere beschreibbare
+Ordner. Den gewählten merkt sich Windows (`InstallLocation`), dort aktualisiert der nächste Installer die vorhandene Fassung. Der Ordner `daten` (Merkliste, Charaktere, Anmeldung) kommt nie ins Paket.

@@ -5,7 +5,7 @@ Deutsch und Englisch, mit Maus oder Gamepad. **[English below](#english)**
 
 ### [⬇ Neueste Version herunterladen](../../releases/latest/download/PoE2-Markt-Installer.exe)
 
-Windows 10 oder 11 (64 Bit), ohne Administratorrechte.
+Windows 10 oder 11 (64 Bit), ohne Administratorrechte. Den Ordner kannst du im Installer aussuchen.
 
 **Neue Version:** Die App sagt Bescheid, wenn es eine gibt. Herunterladen, die App schließen und den Installer starten.
 Merkliste, Charaktere und Anmeldung bleiben erhalten. Welche Version du hast, steht unten in der App. Was neu ist, steht bei den [Versionen](../../releases).
@@ -45,7 +45,7 @@ English and German, with mouse or gamepad.
 
 ### [⬇ Download the latest version](../../releases/latest/download/PoE2-Markt-Installer.exe)
 
-Windows 10 or 11 (64-bit), no administrator rights needed. The app starts in German, click "EN" at the top right for English.
+Windows 10 or 11 (64-bit), no administrator rights needed. You can choose the folder in the installer. The app starts in German, click "EN" at the top right for English.
 
 **Updating:** the app tells you when there is a new version. Download it, close the app and run the installer. Your watchlist, characters and sign-in are kept.
 
