@@ -620,6 +620,20 @@ test('Lootfilter: Klasse färbt grün und räumt Fremdes weg', () => {
   for (const wer of [{}, { klasse: 'alle' }]) for (const s of ['alles', 'entspannt', 'aufgeraeumt']) assert.equal(teil(s, 'Bows', 'Rare', 40, {}, wer), 'normal', 'ohne Klasse ist nichts fremd und nichts grün');
 });
 
+test('Lootfilter: Einfaches verschwindet auch in der Kampagne, mit Sockel bleibt alles sichtbar', () => {
+  const stil = (strenge, ding, mehr = {}) => lootStil(lootEinstellung(strenge, mehr), { klasse: 'Bows', name: 'X', seltenheit: 'Normal', ...ding });
+  const jeStrenge = (ding) => STRENGEN.map(([s]) => stil(s, ding));
+  assert.deepEqual(jeStrenge({ gebiet: 2 }), ['normal', 'normal', 'normal', 'normal'], 'in den ersten Gebieten hilft alles');
+  for (const mehr of [{}, { klasse: 'Rings' }, { qualitaet: 12 }]) for (const gebiet of [4, 30, 64]) assert.deepEqual(jeStrenge({ gebiet, ...mehr }), ['normal', 'normal', 'weg', 'weg']);
+  assert.notEqual(stil('streng', { gebiet: 30, seltenheit: 'Rare' }), 'weg');
+  const wer = [{}, { haende: ['Wands'], schutz: ['int'] }];
+  const wahl = [{}, { einfach: 'nichts', magisch: 'nichts', selten: 'passend' }];
+  for (const [s] of STRENGEN) for (const w of wer) for (const arten of wahl) for (const seltenheit of ['Normal', 'Magic', 'Rare']) for (const klasse of ['Bows', 'Wands', 'Helmets']) for (const gebiet of [2, 30, 64, 65, 80]) {
+    assert.notEqual(stil(s, { klasse, seltenheit, gebiet, stufe: 80, fassungen: 1, ausweichen: klasse === 'Helmets' ? 50 : 0 }, { ...w, arten }), 'weg', [s, klasse, seltenheit, gebiet, JSON.stringify([w, arten])].join(' '));
+  }
+  assert.equal(stil('aufgeraeumt', { gebiet: 30, fassungen: 1 }), 'normal');
+});
+
 test('Lootfilter: eigene Regeln, Einkaufszettel und Prüfung', () => {
   const e = lootEinstellung('streng', { eigene: { ':Scroll of Wisdom': 'wertvoll', 'Rare:Bone Raiment': 'weg', ':Waystone (Tier 2)': 'jackpot', ':Uncut Skill Gem (Level 3)': 'klein' } });
   assert.equal(lootStil(e, { klasse: 'Stackable Currency', name: 'Scroll of Wisdom', gebiet: 80 }), 'wertvoll');

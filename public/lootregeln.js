@@ -25,7 +25,7 @@ const NUR_AUFGEWERTET = /^Rune(forged|mastered) /; // solche Grundgegenstände e
 export const STRENGEN = [
   ['alles', T('Alles'), T('Nichts verschwindet, Gutes sticht heraus.')],
   ['entspannt', T('Entspannt'), T('Der gröbste Kram ist weg. Gut für die Kampagne.')],
-  ['aufgeraeumt', T('Aufgeräumt'), T('Fremde Ausrüstung wird klein oder verschwindet.')],
+  ['aufgeraeumt', T('Aufgeräumt'), T('Einfache Ausrüstung verschwindet, fremde wird klein oder verschwindet.')],
   ['streng', T('Streng'), T('Nur noch, was sich wirklich lohnt. Für hohe Karten.')],
 ];
 /** Jede Art von Beute lässt sich einzeln umstellen: automatisch nach der Strenge oder eine dieser beiden Möglichkeiten. */
@@ -145,6 +145,7 @@ export function uniqueStile(items, ab) {
 
 const KAMPAGNE = ['AreaLevel', '<=', 64];
 const KARTEN = ['AreaLevel', '>=', 65];
+const NACH_ANFANG = ['AreaLevel', '>=', 4]; // in den ersten Gebieten hilft auch Einfaches noch
 
 // ---------- NeverSinks Regeln ----------
 /** Zu welcher Art von Beute gehört eine Regel? Ausrüstung hat keine, sie geht nach Seltenheit und Klasse. */
@@ -281,9 +282,13 @@ export function baueRegeln({ einstellungen: e, items, grundlage, basen = [], wue
   const jeStrenge = (...l) => l[STRENGEN.findIndex(([id]) => id === e.strenge)];
   const alle = ['Class', '==', AUSRUESTUNG]; const AUS = T('Hast du ausgeblendet'); const GEWOLLT = T('Hast du eingeblendet'); const NICHTS = T('Nichts für deine Klasse');
   const rar = (s) => ['Rarity', '', [s]];
+  // Ausrüstung mit Sockel bleibt in jeder Einstellung zu sehen: Diese Regel steht vor jeder, die sonst etwas versteckt.
+  const mitSockel = (stelle, art, s, ...bed) => setze(stelle, 'normal', art, s, T('Hat einen Sockel, lässt sich zu Material zerlegen'), ...bed, ['Sockets', '>=', 1], rar(s));
   if (wahl('phiole') === 'nichts') setze('kartenKram', 'weg', 'phiole', 'phiole', AUS, ['Class', '==', ['Life Flasks', 'Mana Flasks', 'Charms']], ['Rarity', '', ['Normal', 'Magic']]);
   for (const [art, s] of [['magisch', 'Magic'], ['einfach', 'Normal']]) {
-    if (wahl(art) === 'nichts') setze('kartenKram', 'weg', art, s, AUS, alle, rar(s));
+    if (wahl(art) === 'nichts') { mitSockel('kartenKram', art, s, alle); setze('kartenKram', 'weg', art, s, AUS, alle, rar(s)); }
+    if (art === 'einfach' && wahl(art) === 'auto' && jeStrenge(false, false, true, true)) { mitSockel('kartenKram', art, s, alle, KAMPAGNE); setze('kartenKram', 'weg', art, s, T('Lohnt sich bei dieser Strenge nicht'), alle, rar(s), KAMPAGNE, NACH_ANFANG); }
+    mitSockel('kartenEinfachWeg', art, s, alle, KARTEN); mitSockel('kampagneEinfach', art, s, alle, KAMPAGNE);
     if (wahl(art) === 'alles') { setze('kartenEinfachWeg', 'normal', art, s, GEWOLLT, alle, rar(s), KARTEN); setze('kampagneEinfach', 'normal', art, s, GEWOLLT, alle, rar(s)); }
     if (wahl(art) === 'auto') for (const f of fremd) setze('kampagneEinfach', jeStrenge(null, 'klein', 'weg', 'weg'), art, s, NICHTS, ...f, rar(s), KAMPAGNE);
   }
@@ -291,10 +296,13 @@ export function baueRegeln({ einstellungen: e, items, grundlage, basen = [], wue
     for (const [k, ohneFremdes] of passend) setze(stelle, 'fuerdich', 'selten', 'Rare', FUER_DICH, ['Class', '==', k], ...ohneFremdes, rar('Rare'), gebiet);
     setze(stelle, 'normal', 'selten', 'Rare', GEWOLLT, alle, rar('Rare'), gebiet);
   }
+  if (wahl('selten') === 'auto') for (const [k, ohneFremdes] of passend) setze('kartenSeltenWeg', 'fuerdich', 'selten', 'Rare', FUER_DICH, ['Class', '==', k], ...ohneFremdes, ['Sockets', '>=', 1], rar('Rare'), KARTEN);
+  mitSockel('kartenSeltenWeg', 'selten', 'Rare', alle, KARTEN);
   if (wahl('selten') === 'auto') for (const [k, ohneFremdes] of passend) setze('kartenSeltenWeg', jeStrenge(null, null, 'klein', null), 'selten', 'Rare', T('Passt zu dir, ist aber ein schwacher Grundgegenstand'), ['Class', '==', k], ...ohneFremdes, rar('Rare'), KARTEN);
   for (const f of fremd) {
+    if (wahl('selten') === 'passend') mitSockel('selteneGute', 'selten', 'Rare', ...f);
     if (wahl('selten') === 'passend') setze('selteneGute', 'weg', 'selten', 'Rare', NICHTS, ...f, rar('Rare'));
-    if (wahl('selten') === 'auto') { setze('kartenSeltenSchwach', jeStrenge(null, null, 'weg', 'weg'), 'selten', 'Rare', NICHTS, ...f, rar('Rare'), KARTEN); setze('kampagneSelten', jeStrenge(null, null, 'klein', 'klein'), 'selten', 'Rare', NICHTS, ...f, rar('Rare'), KAMPAGNE); }
+    if (wahl('selten') === 'auto') { mitSockel('kartenSeltenSchwach', 'selten', 'Rare', ...f, KARTEN); setze('kartenSeltenSchwach', jeStrenge(null, null, 'weg', 'weg'), 'selten', 'Rare', NICHTS, ...f, rar('Rare'), KARTEN); setze('kampagneSelten', jeStrenge(null, null, 'klein', 'klein'), 'selten', 'Rare', NICHTS, ...f, rar('Rare'), KAMPAGNE); }
   }
   return [...oben, ...basis.flatMap((r) => [...(davor.get(r.id) ?? []), ...(r.aus ? [] : [...gruen(r), r])])];
 }
