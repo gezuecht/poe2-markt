@@ -3,7 +3,7 @@
 name: Installer
 on:
   push:
-    paths: [package.json, .github/workflows/installer.yml]
+    paths: [package.json, weitergabe/probe.ps1, .github/workflows/installer.yml]
   workflow_dispatch:
 permissions:
   contents: write

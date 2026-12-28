@@ -17,10 +17,11 @@ function Warte([scriptblock]$bis, [string]$worauf, [int]$sekunden = 60) {
 }
 function Hole([string]$pfad) { Invoke-RestMethod "$seite$pfad" -TimeoutSec 60 }
 
+# [NullString]: Ein einfaches $null käme als leerer Text an.
 $p = Start-Process "$PSScriptRoot\PoE2-Markt-Installer.exe" -PassThru
-$knopf = Warte { $p.Refresh(); if ($p.MainWindowHandle -ne 0) { $k = [Win.Fenster]::FindWindowEx($p.MainWindowHandle, [IntPtr]::Zero, $null, 'Install'); if ($k -ne [IntPtr]::Zero) { $k } } } 'Installer zeigt den Knopf "Install"'
+$knopf = Warte { $p.Refresh(); if ($p.MainWindowHandle -ne 0) { $k = [Win.Fenster]::FindWindowEx($p.MainWindowHandle, [IntPtr]::Zero, [NullString]::Value, 'Install'); if ($k -ne [IntPtr]::Zero) { $k } } } 'Installer zeigt den Knopf "Install"'
 [void][Win.Fenster]::PostMessage($knopf, 0xF5, [IntPtr]::Zero, [IntPtr]::Zero)
-[void](Warte { [Win.Fenster]::FindWindowEx($p.MainWindowHandle, [IntPtr]::Zero, $null, 'Start PoE2-Markt') -ne [IntPtr]::Zero } 'Installer wird fertig')
+[void](Warte { [Win.Fenster]::FindWindowEx($p.MainWindowHandle, [IntPtr]::Zero, [NullString]::Value, 'Start PoE2-Markt') -ne [IntPtr]::Zero } 'Installer wird fertig')
 Stop-Process $p
 if ((Get-Content "$ziel\package.json" -Raw | ConvertFrom-Json).version -ne $version) { throw 'Falsche Version eingerichtet' }
 "Installer: Version $version eingerichtet"
