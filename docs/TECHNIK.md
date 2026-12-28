@@ -72,9 +72,11 @@ Vorlage von Exiled Exchange 2 (MIT-Lizenz) umgesetzt.
 ## Neue Version herausgeben
 
 1. `version` in `package.json` erhöhen, Tests laufen lassen (`npm test`).
-2. `weitergabe/packen.ps1` ausführen; am Ende stehen die SHA-256-Prüfsummen.
-3. Änderungen hochladen und ein Release mit der Markierung `v<version>` anlegen, `PoE2-Markt-Installer.exe` anhängen:
-   `gh release create v0.3.0 weitergabe/PoE2-Markt-Installer.exe --title "Version 0.3.0" --notes "…"`
+2. Auf den Hauptzweig hochladen. GitHub baut dann den Installer auf einem Windows-Rechner, probiert ihn aus (`weitergabe/probe.ps1`)
+   und legt unter Releases einen Entwurf mit Prüfsumme an (`.github/workflows/installer.yml`).
+3. Im Entwurf aufschreiben, was neu ist, und ihn veröffentlichen. Erst dann sehen die Apps die neue Version.
+
+Auf dem eigenen PC geht es auch: `weitergabe/packen.ps1` ausführen und den Installer selbst an das Release hängen.
 
 Der Dateiname muss gleich bleiben, daran hängt der Download-Link der Projektseite.
 
