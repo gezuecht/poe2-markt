@@ -25,7 +25,7 @@ const NUR_AUFGEWERTET = /^Rune(forged|mastered) /; // solche Grundgegenstände e
 export const STRENGEN = [
   ['alles', T('Alles'), T('Nichts verschwindet, Gutes sticht heraus.')],
   ['entspannt', T('Entspannt'), T('Der gröbste Kram ist weg. Gut für die Kampagne.')],
-  ['aufgeraeumt', T('Aufgeräumt'), T('Einfache Ausrüstung verschwindet, fremde wird klein oder verschwindet.')],
+  ['aufgeraeumt', T('Aufgeräumt'), T('Ausrüstung nach dem ersten Akt nur, wenn sie selten ist oder einen Sockel hat.')],
   ['streng', T('Streng'), T('Nur noch, was sich wirklich lohnt. Für hohe Karten.')],
 ];
 /** Jede Art von Beute lässt sich einzeln umstellen: automatisch nach der Strenge oder eine dieser beiden Möglichkeiten. */
@@ -145,7 +145,7 @@ export function uniqueStile(items, ab) {
 
 const KAMPAGNE = ['AreaLevel', '<=', 64];
 const KARTEN = ['AreaLevel', '>=', 65];
-const NACH_ANFANG = ['AreaLevel', '>=', 4]; // in den ersten Gebieten hilft auch Einfaches noch
+const NACH_AKT_1 = ['AreaLevel', '>=', 17]; // im ersten Akt helfen auch einfache und magische Teile noch
 
 // ---------- NeverSinks Regeln ----------
 /** Zu welcher Art von Beute gehört eine Regel? Ausrüstung hat keine, sie geht nach Seltenheit und Klasse. */
@@ -287,7 +287,7 @@ export function baueRegeln({ einstellungen: e, items, grundlage, basen = [], wue
   if (wahl('phiole') === 'nichts') setze('kartenKram', 'weg', 'phiole', 'phiole', AUS, ['Class', '==', ['Life Flasks', 'Mana Flasks', 'Charms']], ['Rarity', '', ['Normal', 'Magic']]);
   for (const [art, s] of [['magisch', 'Magic'], ['einfach', 'Normal']]) {
     if (wahl(art) === 'nichts') { mitSockel('kartenKram', art, s, alle); setze('kartenKram', 'weg', art, s, AUS, alle, rar(s)); }
-    if (art === 'einfach' && wahl(art) === 'auto' && jeStrenge(false, false, true, true)) { mitSockel('kartenKram', art, s, alle, KAMPAGNE); setze('kartenKram', 'weg', art, s, T('Lohnt sich bei dieser Strenge nicht'), alle, rar(s), KAMPAGNE, NACH_ANFANG); }
+    if (wahl(art) === 'auto' && jeStrenge(false, false, true, true)) { mitSockel('kartenKram', art, s, alle, KAMPAGNE); setze('kartenKram', 'weg', art, s, T('Lohnt sich bei dieser Strenge nicht'), alle, rar(s), KAMPAGNE, NACH_AKT_1); }
     mitSockel('kartenEinfachWeg', art, s, alle, KARTEN); mitSockel('kampagneEinfach', art, s, alle, KAMPAGNE);
     if (wahl(art) === 'alles') { setze('kartenEinfachWeg', 'normal', art, s, GEWOLLT, alle, rar(s), KARTEN); setze('kampagneEinfach', 'normal', art, s, GEWOLLT, alle, rar(s)); }
     if (wahl(art) === 'auto') for (const f of fremd) setze('kampagneEinfach', jeStrenge(null, 'klein', 'weg', 'weg'), art, s, NICHTS, ...f, rar(s), KAMPAGNE);

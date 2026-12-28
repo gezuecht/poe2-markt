@@ -620,11 +620,15 @@ test('Lootfilter: Klasse färbt grün und räumt Fremdes weg', () => {
   for (const wer of [{}, { klasse: 'alle' }]) for (const s of ['alles', 'entspannt', 'aufgeraeumt']) assert.equal(teil(s, 'Bows', 'Rare', 40, {}, wer), 'normal', 'ohne Klasse ist nichts fremd und nichts grün');
 });
 
-test('Lootfilter: Einfaches verschwindet auch in der Kampagne, mit Sockel bleibt alles sichtbar', () => {
+test('Lootfilter: Nach Akt 1 nur noch Seltenes, mit Sockel bleibt alles sichtbar', () => {
   const stil = (strenge, ding, mehr = {}) => lootStil(lootEinstellung(strenge, mehr), { klasse: 'Bows', name: 'X', seltenheit: 'Normal', ...ding });
   const jeStrenge = (ding) => STRENGEN.map(([s]) => stil(s, ding));
   assert.deepEqual(jeStrenge({ gebiet: 2 }), ['normal', 'normal', 'normal', 'normal'], 'in den ersten Gebieten hilft alles');
-  for (const mehr of [{}, { klasse: 'Rings' }, { qualitaet: 12 }]) for (const gebiet of [4, 30, 64]) assert.deepEqual(jeStrenge({ gebiet, ...mehr }), ['normal', 'normal', 'weg', 'weg']);
+  for (const seltenheit of ['Normal', 'Magic']) {
+    assert.equal(stil('aufgeraeumt', { gebiet: 16, seltenheit }), 'normal', 'im ersten Akt hilft es noch');
+    for (const mehr of [{}, { klasse: 'Rings' }, { qualitaet: 12 }]) for (const gebiet of [17, 30, 64]) assert.deepEqual(jeStrenge({ gebiet, seltenheit, ...mehr }), ['normal', 'normal', 'weg', 'weg']);
+  }
+  assert.notEqual(stil('streng', { klasse: 'Life Flasks', name: 'Ultimate Life Flask', seltenheit: 'Magic', gebiet: 62 }), 'weg', 'Fläschchen sind keine Ausrüstung');
   assert.notEqual(stil('streng', { gebiet: 30, seltenheit: 'Rare' }), 'weg');
   const wer = [{}, { haende: ['Wands'], schutz: ['int'] }];
   const wahl = [{}, { einfach: 'nichts', magisch: 'nichts', selten: 'passend' }];
